@@ -117,13 +117,14 @@ internal fun mergePublishedImageIdentity(
 internal class DurableOutputReplacement(
     private val readMetadata: () -> OutputMetadata,
     private val writeMetadata: (OutputMetadata, OutputMetadata) -> OutputMetadata,
+    private val queryPdf: (PdfOutputRef) -> ExactItemQuery,
     private val deletePdf: (PdfOutputRef) -> OutputDeleteStatus,
     private val deleteImage: (ImageOutputRef) -> OutputDeleteStatus,
     private val reconcileStagedPdf: (PdfOutputRef) -> PdfOutputRef = { it },
     private val reconcileStagedImage: (ImageOutputRef) -> ImageOutputRef = { it },
 ) {
     fun replacePdf(
-        create: () -> PdfOutputRef,
+        create: (missingPdf: PdfOutputRef?) -> PdfOutputRef,
         onStaged: (PdfOutputRef) -> Unit = {},
         publish: (PdfOutputRef) -> PdfOutputRef,
         activePdfSizeTarget: PdfSizeTarget? = null,
@@ -132,13 +133,15 @@ internal class DurableOutputReplacement(
         if (current.stagedPdf != null || current.retiredPdf != null) {
             throw IOException("PDF output cleanup is still pending")
         }
-        val old = current.pdf
+        val missing = current.pdf?.takeIf { !it.pending && queryPdf(it) == ExactItemQuery.Absent }
+        val retry = current.takeIf { missing != null }
+        val old = current.pdf.takeUnless { missing != null }
         var created: PdfOutputRef? = null
         var staged = false
         var activeCommitted = false
         try {
-            created = create()
-            current = commit(current, current.copy(stagedPdf = created, version = OUTPUT_METADATA_VERSION))
+            created = create(missing)
+            current = commit(current, current.withStagedPdf(created, retry))
             staged = true
             onStaged(created)
             created = publish(created)
@@ -146,6 +149,7 @@ internal class DurableOutputReplacement(
             val active =
                 current.copy(
                     pdf = created,
+                    retryPdfDisplayName = null,
                     stagedPdf = null,
                     retiredPdf = old,
                     pdfSizeTarget = activePdfSizeTarget ?: current.pdfSizeTarget,
@@ -156,7 +160,7 @@ internal class DurableOutputReplacement(
             return cleanup(current)
         } catch (failure: Throwable) {
             if (!activeCommitted) {
-                rollbackPdf(current, created, staged, failure)
+                rollbackPdf(current, created, staged, failure, retry)
             }
             throw failure
         }
@@ -167,6 +171,7 @@ internal class DurableOutputReplacement(
         create: (Int) -> ImageOutputRef,
         onStaged: (ImageOutputRef) -> Unit = {},
         publish: (ImageOutputRef) -> ImageOutputRef,
+        missingImages: List<ImageOutputRef> = emptyList(),
         validatePublished: (List<ImageOutputRef>, (ImageOutputRef) -> Unit) -> Unit =
             { images, accept -> images.forEach(accept) },
     ): OutputReplacementJournalResult {
@@ -175,7 +180,11 @@ internal class DurableOutputReplacement(
         if (current.stagedImages.isNotEmpty() || current.retiredImages.isNotEmpty()) {
             throw IOException("Image output cleanup is still pending")
         }
-        val old = current.images
+        if (missingImages.isNotEmpty() && current.images != missingImages) {
+            throw IOException("Saved image authority changed")
+        }
+        val original = current
+        val old = if (missingImages.isEmpty()) current.images else emptyList()
         val created = mutableListOf<ImageOutputRef>()
         var activeCommitted = false
         try {
@@ -187,6 +196,9 @@ internal class DurableOutputReplacement(
                     commit(
                         expected,
                         expected.copy(
+                            // Keep the retry name through a crash unless the new row reuses its ID
+                            // or a legacy entry cannot share a journal with staged images.
+                            images = expected.imagesForStaging(missingImages, listOf(output)),
                             stagedImages = expected.stagedImages + output,
                             version = OUTPUT_METADATA_VERSION,
                         ),
@@ -224,7 +236,7 @@ internal class DurableOutputReplacement(
             return cleanup(current)
         } catch (failure: Throwable) {
             if (!activeCommitted) {
-                rollbackImages(created, failure)
+                rollbackImages(created, failure, original, current, missingImages)
             }
             throw failure
         }
@@ -234,8 +246,13 @@ internal class DurableOutputReplacement(
         val current = readMetadata()
         val reconciled =
             current.copy(
-                stagedPdf = current.stagedPdf?.let(reconcileStagedPdf),
-                stagedImages = current.stagedImages.map(reconcileStagedImage),
+                // Older journals can contain an alias of a live output. Drop only the extra reference.
+                stagedPdf = current.stagedPdf?.takeUnless { current.tracksActiveOutput(it.uri, it.treeUri) }
+                    ?.let(reconcileStagedPdf),
+                stagedImages = current.stagedImages.filterNot { current.tracksActiveOutput(it.uri, it.treeUri) }
+                    .map(reconcileStagedImage),
+                retiredPdf = current.retiredPdf?.takeUnless { current.tracksActiveOutput(it.uri, it.treeUri) },
+                retiredImages = current.retiredImages.filterNot { current.tracksActiveOutput(it.uri, it.treeUri) },
             )
         return cleanup(if (reconciled == current) current else commit(current, reconciled))
     }
@@ -271,26 +288,62 @@ internal class DurableOutputReplacement(
         )
     }
 
+    private fun OutputMetadata.withStagedPdf(created: PdfOutputRef, retry: OutputMetadata?): OutputMetadata {
+        // Never keep a second reference to a reused ID or promote an unverified legacy reference.
+        val nameOnly = retry != null &&
+            (version != OUTPUT_METADATA_VERSION || tracksActiveOutput(created.uri, created.treeUri))
+        return copy(
+            pdf = pdf.takeUnless { nameOnly },
+            retryPdfDisplayName = if (nameOnly) pdf?.displayName?.takeIf(::isSafeOutputDisplayName) else retryPdfDisplayName,
+            stagedPdf = created,
+            version = OUTPUT_METADATA_VERSION,
+        )
+    }
+
     private fun rollbackPdf(
         current: OutputMetadata,
         created: PdfOutputRef?,
         staged: Boolean,
         failure: Throwable,
+        retry: OutputMetadata?,
     ) {
         if (created == null) return
         val status = deleteDuringRollback(failure) { deletePdf(created) }
         if (staged && status.isRemoved()) {
-            clearStagedPdf(created, failure)
+            suppressCleanupFailure(failure) {
+                val latest = readMetadata()
+                if (retry != null && latest == current) {
+                    commit(latest, retry)
+                } else if (latest.stagedPdf?.uri == created.uri) {
+                    commit(latest, latest.copy(stagedPdf = null))
+                }
+            }
         } else if (staged) {
             preserveStagedPdfIdentity(created, failure)
         } else if (!staged && !status.isRemoved()) {
-            preserveUnjournaledPdf(current, created, failure)
+            suppressCleanupFailure(failure) {
+                val latest = readMetadata()
+                if (latest == current && latest.stagedPdf == null) {
+                    commit(latest, latest.withStagedPdf(created, retry))
+                }
+            }
         }
     }
+
+    private fun OutputMetadata.imagesForStaging(
+        missingImages: List<ImageOutputRef>,
+        staged: List<ImageOutputRef>,
+    ): List<ImageOutputRef> =
+        if (images == missingImages &&
+            (version != OUTPUT_METADATA_VERSION || staged.any { next -> images.any { it.uri == next.uri } })
+        ) emptyList() else images
 
     private fun rollbackImages(
         created: List<ImageOutputRef>,
         failure: Throwable,
+        original: OutputMetadata,
+        current: OutputMetadata,
+        missingImages: List<ImageOutputRef>,
     ) {
         val removed = mutableSetOf<String>()
         created.forEach { image ->
@@ -312,26 +365,17 @@ internal class DurableOutputReplacement(
                 }.toMutableList()
             val recordedUris = updated.mapTo(mutableSetOf(), ImageOutputRef::uri)
             updated += created.filter { it.uri !in removed && it.uri !in recordedUris }
-            if (updated != latest.stagedImages) {
+            if (missingImages.isNotEmpty() && latest == current && updated.isEmpty()) {
+                if (latest != original) commit(latest, original)
+            } else if (updated != latest.stagedImages) {
                 commit(
                     latest,
                     latest.copy(
+                        images = latest.imagesForStaging(missingImages, updated),
                         stagedImages = updated,
                         version = OUTPUT_METADATA_VERSION,
                     ),
                 )
-            }
-        }
-    }
-
-    private fun clearStagedPdf(
-        created: PdfOutputRef,
-        failure: Throwable,
-    ) {
-        suppressCleanupFailure(failure) {
-            val latest = readMetadata()
-            if (latest.stagedPdf?.uri == created.uri) {
-                commit(latest, latest.copy(stagedPdf = null))
             }
         }
     }
@@ -343,22 +387,6 @@ internal class DurableOutputReplacement(
         suppressCleanupFailure(failure) {
             val latest = readMetadata()
             if (latest.stagedPdf?.uri == created.uri && latest.stagedPdf != created) {
-                commit(
-                    latest,
-                    latest.copy(stagedPdf = created, version = OUTPUT_METADATA_VERSION),
-                )
-            }
-        }
-    }
-
-    private fun preserveUnjournaledPdf(
-        current: OutputMetadata,
-        created: PdfOutputRef,
-        failure: Throwable,
-    ) {
-        suppressCleanupFailure(failure) {
-            val latest = readMetadata()
-            if (latest == current && latest.stagedPdf == null) {
                 commit(
                     latest,
                     latest.copy(stagedPdf = created, version = OUTPUT_METADATA_VERSION),

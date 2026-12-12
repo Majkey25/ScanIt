@@ -254,6 +254,7 @@ class RecentScanTest {
     fun provisionalCreateUriUpdateIsExactCasAndInvalidMarkerIsRetained() =
         withShareRoot { root ->
             val ambiguous = provisionalCreate(returnedUri = null)
+            initializeOutputMetadata(root, CACHE_ID, 2, 1L, ENTRY_ID)
             writeProvisionalOutputCreate(root, ambiguous, pageCount = 2)
             val exact =
                 updateProvisionalOutputCreateUri(
@@ -1055,6 +1056,62 @@ class RecentScanTest {
     }
 
     @Test
+    fun editedScanMustFitWithItsProtectedParentBeforeCheckpointHandoff() = withShareRoot { root ->
+        val parent = createEntry(root, "Scan_parent", pageCount = 2, sourcePageCount = 2)
+        val original = initializeOutputMetadata(parent, parent.name, 2, 1L)
+        val target = File(root, "Scan_edit")
+        fun pendingEdit() = createEntry(
+            root, ".pending-edit", pageCount = 2, sourcePageCount = 2, fileBaseName = target.name,
+        ).apply {
+            writeScanAppearanceMetadata(
+                this, ScanAppearanceSettings(), lineageCacheId = parent.name,
+                parentCacheId = parent.name, parentEntryId = original.entryId,
+                restoreSettingsOnActivation = false,
+            )
+            initializeOutputMetadata(this, target.name, 2, 2L)
+            assertTrue(File(this, PRESERVE_PARENT_CACHE_MARKER).createNewFile())
+        }
+        val pending = pendingEdit()
+        val required = cacheDirectoryBytes(parent) + cacheDirectoryBytes(pending)
+        val history = createManagedEntry(root, "Scan_older", 0L)
+
+        assertThrows(IOException::class.java) {
+            RecentScanCache(root, maxBytes = required - 1).publishProvisional(pending, target)
+        }
+
+        assertFalse(pending.exists())
+        assertFalse(target.exists())
+        assertTrue(history.isDirectory)
+        assertEquals(original, readOutputMetadata(parent, parent.name, 2))
+        val cache = RecentScanCache(root, maxBytes = required)
+        val candidate = cache.publishProvisional(pendingEdit(), target)
+        assertTrue(history.isDirectory)
+        assertEquals(candidate.entryId, cache.activateCheckpointProvisional(target.name).entryId)
+        assertFalse(history.exists())
+        assertEquals(original.entryId, cache.open(parent.name)?.entryId)
+        assertEquals(required, cacheDirectoryBytes(root))
+    }
+
+    @Test
+    fun importCannotTakeTheLastSlotFromUnresolvedOutputsBeforeCheckpointHandoff() = withShareRoot { root ->
+        val protected = (1..8).map { index ->
+            createManagedEntry(root, "Scan_$index", index.toLong()).apply {
+                applyDurableState(this, name, DurableState.PendingPdf)
+            }
+        }
+        val target = File(root, "Scan_import")
+        val pending = createEntry(root, ".pending-import", sourcePageCount = 1, fileBaseName = target.name)
+
+        assertThrows(IOException::class.java) {
+            RecentScanCache(root).publishProvisional(pending, target)
+        }
+
+        assertFalse(pending.exists())
+        assertFalse(target.exists())
+        assertEquals(protected.toSet(), root.listFiles()!!.toSet())
+    }
+
+    @Test
     fun protectedBytesPreventActivationWithoutDeletingHistoryOrCandidate() = withShareRoot { root ->
         val protected = createManagedEntry(root, "Scan_protected", 1L)
         val pending = createEntry(root, ".pending-bytes", fileBaseName = "Scan_candidate")
@@ -1485,6 +1542,32 @@ class RecentScanTest {
         }
 
     @Test
+    fun protectedPageCollisionKeepsTheExistingOutput() =
+        withShareRoot { root ->
+            val page = File(root, "page.jpg").apply { writeBytes(byteArrayOf(1)) }
+            val work = File(root, "work").apply { assertTrue(mkdir()) }
+            val existing = File(work, scanPageFileName("Scan_protected", 1)).apply {
+                writeBytes(byteArrayOf(7))
+            }
+
+            assertThrows(IOException::class.java) {
+                writeRedactedPages(
+                    renderedPages = listOf(page),
+                    workDirectory = work,
+                    derivedBaseName = "Scan_protected",
+                    regionsByPage = mapOf(0 to listOf(NormalizedRect(0f, 0f, 0.5f, 0.5f))),
+                    isCancelled = { false },
+                ) { _, destination, _, _ ->
+                    destination.writeBytes(byteArrayOf(9))
+                    JpegDimensions(80, 80)
+                }
+            }
+
+            assertEquals(listOf(existing), work.listFiles().orEmpty().toList())
+            assertArrayEquals(byteArrayOf(7), existing.readBytes())
+        }
+
+    @Test
     fun protectedPageCancellationRemovesEveryDerivedPixelFileAndKeepsOriginals() =
         withShareRoot { root ->
             val current = File(root, "current").apply { assertTrue(mkdir()) }
@@ -1792,7 +1875,7 @@ class RecentScanTest {
                 writeLegacyAppearanceMetadata(directory, lineageId)
             }
             val unrelatedId = "Scan_unrelated"
-            createEntry(root, unrelatedId)
+            val unrelated = createEntry(root, unrelatedId)
             val finalId = "Scan_candidate"
             val pending =
                 createEntry(
@@ -1808,10 +1891,12 @@ class RecentScanTest {
                         parentCacheId = oldId,
                         parentEntryId = oldEntryId,
                     )
+                    initializeOutputMetadata(directory, finalId, 1, 2L)
                 }
-            val cache = RecentScanCache(root)
+            val cache = RecentScanCache(root, maxBytes = cacheDirectoryBytes(pending) + cacheDirectoryBytes(unrelated))
             cache.publishProvisional(pending, File(root, finalId))
             assertTrue(cache.isProvisional(finalId))
+            assertEquals(oldEntryId, cache.open(oldId)?.entryId)
 
             val recovered = cache.activateCheckpointProvisional(finalId)
 

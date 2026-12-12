@@ -1,0 +1,5 @@
+<resources>
+    <string name="play_age_verify">Google Play 需要验证您的年龄。请打开 Google Play 完成验证。</string>
+    <string name="play_age_open_store">打开 Google Play</string>
+    <string name="play_age_store_unavailable">无法打开 Google Play。请在 Play 商店验证您的年龄。</string>
+</resources>

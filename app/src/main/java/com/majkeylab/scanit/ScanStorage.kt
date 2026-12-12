@@ -450,6 +450,7 @@ internal fun writeMarkedSourcePages(
     workDirectory: File,
     derivedBaseName: String,
     selectedPageIndex: Int,
+    isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted },
     renderSelectedPage: (File, File) -> Unit,
 ): List<File> {
     require(sourcePages.isNotEmpty()) { "Marked scan has no source pages" }
@@ -459,6 +460,7 @@ internal fun writeMarkedSourcePages(
     val created = mutableListOf<File>()
     try {
         return sourcePages.mapIndexed { index, source ->
+            if (isCancelled()) throw CancellationException("Page editing cancelled")
             if (!source.isFile) throw IOException("Marked scan source page is unavailable")
             File(workDirectory, scanSourcePageFileName(derivedBaseName, index + 1)).also { target ->
                 if (target.exists()) throw IOException("Marked scan source target already exists")
@@ -466,7 +468,7 @@ internal fun writeMarkedSourcePages(
                 if (index == selectedPageIndex) {
                     renderSelectedPage(source, target)
                 } else {
-                    copyDerivedSourcePage(source, target)
+                    copyDerivedSourcePage(source, target, isCancelled)
                 }
                 if (!target.isFile || target.length() <= 0L) {
                     throw IOException("Marked scan source page is incomplete")
@@ -570,9 +572,8 @@ internal fun writeRedactedPages(
             }
             if (isCancelled()) throw CancellationException("Protected scan creation cancelled")
             val output = File(workDirectory, scanPageFileName(derivedBaseName, index + 1))
+            copyDerivedSourcePage(source, output, isCancelled)
             created += output
-            copyDerivedSourcePage(source, output)
-            scanCacheOutput(output, true).use { stream -> stream.fd.sync() }
             if (isCancelled()) throw CancellationException("Protected scan creation cancelled")
             sources += source
             rendered += output
@@ -705,17 +706,24 @@ internal fun buildReplacementScanPdf(
         )
     }
 
-internal fun copyDerivedSourcePage(source: File, target: File) {
-    if (!source.isFile || source.length() <= 0L) {
+internal fun copyDerivedSourcePage(
+    source: File,
+    target: File,
+    isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted },
+) {
+    val sourceBytes = source.length()
+    if (!source.isFile || sourceBytes <= 0L) {
         throw IOException("Derived scan source page is unavailable")
     }
     if (target.exists()) throw IOException("Derived scan source target already exists")
+    if (isCancelled()) throw CancellationException("Page copy cancelled")
     try {
         scanCacheOutput(target).use { output ->
-            source.inputStream().use { it.copyTo(output) }
+            source.inputStream().use { copyBoundedInput(it, output, sourceBytes, isCancelled) }
             output.fd.sync()
         }
-        if (!target.isFile || target.length() != source.length()) {
+        if (isCancelled()) throw CancellationException("Page copy cancelled")
+        if (!target.isFile || target.length() != sourceBytes || source.length() != sourceBytes) {
             throw IOException("Derived scan source page is incomplete")
         }
     } catch (failure: Throwable) {
@@ -939,7 +947,6 @@ private fun publishCacheEntryInRoot(
     maxEntries: Int = MAX_SHARE_CACHE_SCANS,
     moveEntry: (Path, Path) -> Unit,
     maxBytes: Long = MAX_RETAINED_SCAN_BYTES,
-    maxEntryBytes: Long = maxBytes,
     readOutputMetadata: (File, String, Int) -> OutputMetadataReadResult =
         ::readCacheOutputMetadata,
 ): CachedScan {
@@ -973,22 +980,28 @@ private fun publishCacheEntryInRoot(
         readCacheEntry(safeRoot, work, cacheId, readOutputMetadata)
             ?: throw IOException("Pending cache metadata is incomplete")
         val candidateBytes = cacheDirectoryBytes(work)
-        if (candidateBytes > maxEntryBytes || candidateBytes > maxBytes) {
+        if (candidateBytes > maxBytes) {
             throw IOException("Scan exceeds the retained cache byte limit")
         }
-        val entriesToPrune =
-            entriesToPrune(
-                readCacheEntries(safeRoot, readOutputMetadata = readOutputMetadata),
-                protectedCacheIds,
-                maxEntries - 1,
-                maxBytes - candidateBytes,
-            )
+        val entries = readCacheEntries(safeRoot, readOutputMetadata = readOutputMetadata)
+        val removals = when {
+            !pending.provisional ->
+                entriesToPrune(entries, protectedCacheIds, maxEntries - 1, maxBytes - candidateBytes)
+            // Legacy entries without appearance settings cannot become checkpoints.
+            pending.cached.appearanceSettings == null -> emptyList()
+            else -> {
+                // Check capacity before handing off the checkpoint. Activation rechecks and prunes.
+                val parent = checkpointParent(pending) { entries }
+                entriesToPrune(entries, parent.protectedCacheIds, maxEntries - 1, maxBytes - candidateBytes)
+                emptyList()
+            }
+        }
         cleanDisposablePendingDirectories(safeRoot, work)
         moveEntry(work.toPath(), final.toPath())
         published = true
         val cached = readCacheEntry(safeRoot, final, cacheId, readOutputMetadata)?.cached
             ?: throw IOException("Published cache entry is incomplete")
-        commitCacheEntryRemovals(safeRoot, cacheId, entriesToPrune, moveEntry)
+        commitCacheEntryRemovals(safeRoot, cacheId, removals, moveEntry)
         return cached
     } catch (failure: Throwable) {
         var reportedFailure = failure
@@ -1012,6 +1025,7 @@ private fun publishProvisionalCacheEntryInRoot(
     finalDir: File,
     moveEntry: (Path, Path) -> Unit,
     maxBytes: Long,
+    readOutputMetadata: (File, String, Int) -> OutputMetadataReadResult,
 ): CachedScan {
     val safeRoot = ensureShareRoot(root)
     val work = workDir.absoluteFile
@@ -1027,10 +1041,9 @@ private fun publishProvisionalCacheEntryInRoot(
             root = safeRoot,
             workDir = work,
             finalDir = finalDir,
-            maxEntries = Int.MAX_VALUE,
             moveEntry = moveEntry,
-            maxBytes = Long.MAX_VALUE,
-            maxEntryBytes = maxBytes,
+            maxBytes = maxBytes,
+            readOutputMetadata = readOutputMetadata,
         )
     } catch (failure: Throwable) {
         if (work.exists() && !deleteTreeWithoutFollowingLinks(work)) {
@@ -1163,51 +1176,53 @@ private fun activateCheckpointProvisionalCacheEntryInRoot(
     if (candidate.cached.appearanceSettings == null) {
         throw IOException("Provisional cache appearance authority is unavailable")
     }
-    val parentCacheId = candidate.cached.parentCacheId
-    val parentEntryId = candidate.cached.parentEntryId
-    if (candidate.preserveParent && (parentCacheId == null || parentEntryId == null)) {
-        throw IOException("Preserved provisional cache parent is unavailable")
+    val parent = checkpointParent(candidate) {
+        readCacheEntries(safeRoot, readOutputMetadata = readOutputMetadata)
     }
-    if (parentCacheId == null && parentEntryId == null) {
-        return activateProvisionalCacheEntryInRoot(
-            root = safeRoot,
-            candidateCacheId = candidateCacheId,
-            retireCacheId = null,
-            protectedCacheIds = emptySet(),
-            maxEntries = maxEntries,
-            moveEntry = moveEntry,
-            maxBytes = maxBytes,
-            readOutputMetadata = readOutputMetadata,
-        )
-    }
-    if (parentCacheId == null || parentEntryId == null) {
-        throw IOException("Provisional cache parent generation is incomplete")
-    }
-    val parent = readCacheEntries(safeRoot, readOutputMetadata = readOutputMetadata).singleOrNull {
-        it.recent.cacheId == parentCacheId
-    }
-    val exactParent = parent?.takeIf { it.cached.entryId == parentEntryId }
-    if (exactParent != null && exactParent.cached.lineageCacheId != candidate.cached.lineageCacheId) {
-        throw IOException("Provisional cache parent belongs to another lineage")
-    }
-    val retireParent =
-        exactParent?.takeIf { entry ->
-            !candidate.preserveParent &&
-                entry.outputs?.let { it.pdf == null && it.images.isEmpty() } == true &&
-                !cacheEntryHasUnresolvedDurableState(entry)
-        }
-    val protectedParent =
-        parent?.takeUnless { it === retireParent }?.recent?.cacheId?.let(::setOf).orEmpty()
     return activateProvisionalCacheEntryInRoot(
         root = safeRoot,
         candidateCacheId = candidateCacheId,
-        retireCacheId = retireParent?.recent?.cacheId,
-        protectedCacheIds = protectedParent,
+        retireCacheId = parent.retireCacheId,
+        protectedCacheIds = parent.protectedCacheIds,
         maxEntries = maxEntries,
         moveEntry = moveEntry,
         maxBytes = maxBytes,
         readOutputMetadata = readOutputMetadata,
     )
+}
+
+private data class CheckpointParent(
+    val retireCacheId: String? = null,
+    val protectedCacheIds: Set<String> = emptySet(),
+)
+
+private fun checkpointParent(
+    candidate: ParsedCacheEntry,
+    entries: () -> List<ParsedCacheEntry>,
+): CheckpointParent {
+    val parentCacheId = candidate.cached.parentCacheId
+    val parentEntryId = candidate.cached.parentEntryId
+    if (candidate.preserveParent && (parentCacheId == null || parentEntryId == null)) {
+        throw IOException("Preserved provisional cache parent is unavailable")
+    }
+    if (parentCacheId == null && parentEntryId == null) return CheckpointParent()
+    if (parentCacheId == null || parentEntryId == null) {
+        throw IOException("Provisional cache parent generation is incomplete")
+    }
+    val parent = entries().singleOrNull { it.recent.cacheId == parentCacheId } ?: return CheckpointParent()
+    val sameGeneration = parent.cached.entryId == parentEntryId
+    if (sameGeneration && parent.cached.lineageCacheId != candidate.cached.lineageCacheId) {
+        throw IOException("Provisional cache parent belongs to another lineage")
+    }
+    return if (
+        sameGeneration && !candidate.preserveParent &&
+            parent.outputs?.let { it.pdf == null && it.images.isEmpty() } == true &&
+            !cacheEntryHasUnresolvedDurableState(parent)
+    ) {
+        CheckpointParent(retireCacheId = parentCacheId)
+    } else {
+        CheckpointParent(protectedCacheIds = setOf(parentCacheId))
+    }
 }
 
 private fun activationEntriesToRemove(
@@ -1911,7 +1926,7 @@ internal class RecentScanCache(
         finalDir: File,
     ): CachedScan =
         synchronized(lock) {
-            publishProvisionalCacheEntryInRoot(root, workDir, finalDir, moveEntry, maxBytes)
+            publishProvisionalCacheEntryInRoot(root, workDir, finalDir, moveEntry, maxBytes, readOutputMetadata)
         }
 
     fun activateProvisional(
@@ -2146,7 +2161,7 @@ internal class ScanStorage(
                 val renderedPages =
                     sourcePages.mapIndexed { index, source ->
                         File(workDirectory, scanPageFileName(baseName, index + 1)).also { destination ->
-                            copyDerivedSourcePage(source, destination)
+                            copyDerivedSourcePage(source, destination, isCancelled)
                         }
                     }
                 val pdfBuild =
@@ -2229,9 +2244,9 @@ internal class ScanStorage(
                                     isCancelled = isCancelled,
                                 )
                             } else if (selectedPageIndex == null) {
-                                copyDerivedSourcePage(page, it)
+                                copyDerivedSourcePage(page, it, isCancelled)
                             } else {
-                                copyDerivedSourcePage(source.pages[index], it)
+                                copyDerivedSourcePage(source.pages[index], it, isCancelled)
                             }
                         }
                     }
@@ -2246,7 +2261,7 @@ internal class ScanStorage(
                                     isCancelled = isCancelled,
                                 )
                             } else {
-                                copyDerivedSourcePage(page, destination)
+                                copyDerivedSourcePage(page, destination, isCancelled)
                             }
                         }
                     }
@@ -2325,6 +2340,7 @@ internal class ScanStorage(
                         workDirectory = workDirectory,
                         derivedBaseName = baseName,
                         selectedPageIndex = selectedPageIndex,
+                        isCancelled = isCancelled,
                         renderSelectedPage = { input, output ->
                             renderMarkedSourceJpeg(
                                 source = input,
@@ -2407,6 +2423,7 @@ internal class ScanStorage(
                 workDirectory = workDirectory,
                 derivedBaseName = baseName,
                 selectedPageIndex = selectedPageIndex,
+                isCancelled = isCancelled,
                 renderSelectedPage = { input, output ->
                     renderMarkedSourceJpeg(input, output, mark, placement, isCancelled, annotations)
                 },
@@ -2414,7 +2431,7 @@ internal class ScanStorage(
             val pages = sources.mapIndexed { index, page ->
                 if (isCancelled()) throw CancellationException("Document editing cancelled")
                 File(workDirectory, scanPageFileName(baseName, index + 1)).also {
-                    copyDerivedSourcePage(page, it)
+                    copyDerivedSourcePage(page, it, isCancelled)
                 }
             }
             val pdf = buildScanPdfFromPages(
@@ -2488,6 +2505,7 @@ internal class ScanStorage(
                         workDirectory = workDirectory,
                         derivedBaseName = baseName,
                         selectedPageIndex = selectedPageIndex,
+                        isCancelled = isCancelled,
                         renderSelectedPage = { input, output ->
                             renderManualCleanupJpeg(
                                 source = input,
@@ -2509,7 +2527,7 @@ internal class ScanStorage(
                                     isCancelled = isCancelled,
                                 )
                             } else {
-                                copyDerivedSourcePage(source.pages[index], destination)
+                                copyDerivedSourcePage(source.pages[index], destination, isCancelled)
                             }
                         }
                     }
@@ -2977,6 +2995,7 @@ internal class ScanStorage(
         val displayName =
             requestedDisplayName
                 ?: current.metadata.pdf?.displayName
+                ?: current.metadata.retryPdfDisplayName
                 ?: scanPdfFileName(cached.baseName)
         if (
             pdfReplacementIsUnchanged(
@@ -3022,7 +3041,7 @@ internal class ScanStorage(
             )
         val result =
             replacementFor(cached, reconcileLocalPdf).replacePdf(
-                create = {
+                create = { missingPdf ->
                     if (treeUri == null) {
                         try {
                             savePdfToDownloads(
@@ -3031,7 +3050,7 @@ internal class ScanStorage(
                                 album,
                                 beforeCreate = { writeProvisionalOutputCreate(cached, marker) },
                                 onCreated = {
-                                    marker = updateProvisionalOutputCreate(cached, marker, it)
+                                    marker = updateProvisionalOutputCreate(cached, marker, it, missingPdf)
                                 },
                                 onIdentified = { uri, providerName ->
                                     marker =
@@ -3062,7 +3081,7 @@ internal class ScanStorage(
                                 treeUriValue = treeUri,
                                 beforeCreate = { writeProvisionalOutputCreate(cached, marker) },
                                 onCreated = {
-                                    marker = updateProvisionalOutputCreate(cached, marker, it)
+                                    marker = updateProvisionalOutputCreate(cached, marker, it, missingPdf)
                                 },
                                 onIdentified = { uri, providerName ->
                                     marker =
@@ -3501,6 +3520,7 @@ internal class ScanStorage(
         staged: List<StagedImageOutput>,
         requestedBaseName: String? = null,
         album: String = DEFAULT_ALBUM_NAME,
+        missingImages: List<ImageOutputRef> = emptyList(),
     ): OutputReplacementResult {
         require(staged.isNotEmpty()) { "Image replacement is empty" }
         val treeUris = staged.map { it.intent.treeUri }.distinct()
@@ -3511,7 +3531,7 @@ internal class ScanStorage(
                 ?: imageOutputBaseName(current.metadata.images.map { it.page to it.displayName })
                 ?: cached.baseName
         if (
-            current.metadata.images.size == staged.size &&
+            missingImages.isEmpty() && current.metadata.images.size == staged.size &&
                 current.metadata.images.zip(staged).all { (saved, replacement) ->
                     val output = replacement.rendered
                     val intent = replacement.intent
@@ -3538,6 +3558,7 @@ internal class ScanStorage(
         val result =
             replacement.replaceImages(
                 pageCount = staged.size,
+                missingImages = missingImages,
                 create = { page ->
                     val source = staged[page - 1]
                     val output = source.rendered
@@ -3570,7 +3591,7 @@ internal class ScanStorage(
                                 output.mimeType,
                                 beforeCreate = { writeProvisionalOutputCreate(cached, marker) },
                                 onCreated = {
-                                    marker = updateProvisionalOutputCreate(cached, marker, it)
+                                    marker = updateProvisionalOutputCreate(cached, marker, it, missingImages = missingImages)
                                 },
                                 onIdentified = { uri, providerName ->
                                     marker =
@@ -3700,26 +3721,17 @@ internal class ScanStorage(
                 reconcilePendingMediaOutputs(cached)
                 requireResolvedProvisionalOutputCreate(cached)
                 val initial = requireCurrentOutputMetadata(cached)
-                existingCompleteImagesForSave(initial, cached.pages.size)?.let { existing ->
-                    when (imageOutputPresence(existing.map { outputDeleter.queryImage(cached, it) })) {
-                        ImageOutputPresence.Present ->
-                            return@withLock existing.map { it.uri.toUri() }
-                        ImageOutputPresence.Deleted ->
-                            rewriteCachedOutputMetadata(cached) { metadata ->
-                                if (metadata.images != existing) {
-                                    throw IOException("Saved image authority changed")
-                                }
-                                metadata.copy(images = emptyList())
-                            }
-                        ImageOutputPresence.Uncertain ->
-                            throw IOException("Saved image identity could not be verified")
+                val missing =
+                    existingCompleteImagesForSave(initial, cached.pages.size)?.let { existing ->
+                        when (imageOutputPresence(existing.map { outputDeleter.queryImage(cached, it) })) {
+                            ImageOutputPresence.Present ->
+                                return@withLock existing.map { it.uri.toUri() }
+                            ImageOutputPresence.Deleted -> existing
+                            ImageOutputPresence.Uncertain ->
+                                throw IOException("Saved image identity could not be verified")
+                        }
                     }
-                }
-                val current =
-                    upgradeImagesForV3(
-                        cached,
-                        replacementFor(cached).reconcile(),
-                    )
+                val current = replacementFor(cached).reconcile()
                 val staged =
                     cached.pages.map { source ->
                         val bounds = readJpegDimensions(source)
@@ -3755,7 +3767,7 @@ internal class ScanStorage(
                                 ),
                         )
                     }
-                replaceStagedImageOutputs(cached, current, staged, album = album)
+                replaceStagedImageOutputs(cached, current, staged, album = album, missingImages = missing.orEmpty())
                     .scan.galleryPages
             } catch (cancellation: CancellationException) {
                 throw cancellation
@@ -3894,6 +3906,7 @@ internal class ScanStorage(
                     exactReplacementMetadataUpdate(current, expected, updated)
                 }
             },
+            queryPdf = outputDeleter::queryPdf,
             deletePdf = outputDeleter::deletePdf,
             deleteImage = { outputDeleter.deleteImage(cached, it) },
             reconcileStagedPdf = ::reconcileStagedPdf,
@@ -4039,7 +4052,7 @@ internal class ScanStorage(
                 },
             savedPdf = visiblePdf.reference?.uri?.toUri(),
             savedPdfTree = visiblePdf.reference?.treeUri?.toUri(),
-            savedPdfDisplayName = activePdf?.displayName,
+            savedPdfDisplayName = activePdf?.displayName ?: metadata?.retryPdfDisplayName,
             savedPdfLocation =
                 visiblePdf.reference?.let {
                     savedOutputLocation(
@@ -4049,7 +4062,7 @@ internal class ScanStorage(
                         collection = MediaOutputCollection.Downloads,
                     )
                 },
-            savedPdfDeleted = visiblePdf.deleted,
+            savedPdfDeleted = visiblePdf.deleted || metadata?.retryPdfDisplayName != null,
             savedImagesDeleted = imagePresence == ImageOutputPresence.Deleted,
             warnings =
                 (warnings + listOfNotNull(pdfSizeTargetWarning(cached.pdfSizeTarget, cached.pdf.length())))
@@ -4144,6 +4157,7 @@ internal class ScanStorage(
                     marker = read.marker,
                     metadata = metadata,
                     delete = outputDeleter::deleteProvisional,
+                    queryPendingMediaRow = outputDeleter::queryPendingMediaRow,
                     clear = {
                         clearProvisionalOutputCreate(
                             directory,
@@ -4195,12 +4209,16 @@ internal class ScanStorage(
         cached: CachedScan,
         marker: ProvisionalOutputCreate,
         uri: Uri,
+        missingPdf: PdfOutputRef? = null,
+        missingImages: List<ImageOutputRef> = emptyList(),
     ): ProvisionalOutputCreate =
         updateProvisionalOutputCreateUri(
             File(shareCacheRoot(), cached.baseName),
             marker,
             uri.toString(),
             cached.pages.size,
+            missingPdf,
+            missingImages,
         )
 
     private fun updateProvisionalOutputCreateIdentity(
@@ -4591,13 +4609,13 @@ internal class ScanStorage(
         var createAttempted = false
         var observedIdentity = provisional
         try {
+            // Only a URI accepted by the marker can be written or rolled back.
             document =
                 createProviderOutputWithMarker(
                     beforeCreate = beforeCreate,
                     create = {
                         createAttempted = true
                         DocumentsContract.createDocument(resolver, parent, mimeType, displayName)
-                            ?.also { document = it }
                     },
                     onCreated = onCreated,
                 )

@@ -612,7 +612,7 @@ internal class ExactOutputDeleter(private val context: Context) {
                 context.packageName,
             )
         return providerDeleteResult {
-            when (queryPendingMediaItem(uri, expected)) {
+            when (queryMediaItem(uri, expected, pending = true)) {
                 ExactItemQuery.Absent -> OutputDeleteStatus.Absent
                 ExactItemQuery.IdentityMismatch -> OutputDeleteStatus.IdentityMismatch
                 ExactItemQuery.Failed -> OutputDeleteStatus.Failed
@@ -623,7 +623,7 @@ internal class ExactOutputDeleter(private val context: Context) {
                         mediaDeleteSelectionArgs(expected),
                     )
                     if (deleted > 1) return@providerDeleteResult OutputDeleteStatus.Failed
-                    when (queryPendingMediaItem(uri, expected)) {
+                    when (queryMediaItem(uri, expected, pending = true)) {
                         ExactItemQuery.Absent ->
                             if (deleted == 1) OutputDeleteStatus.Deleted else OutputDeleteStatus.Absent
                         ExactItemQuery.IdentityMismatch -> OutputDeleteStatus.IdentityMismatch
@@ -636,26 +636,26 @@ internal class ExactOutputDeleter(private val context: Context) {
         }
     }
 
-    private fun queryPendingMediaItem(uri: Uri, expected: ExpectedMediaItem): ExactItemQuery {
-        val cursor = resolver.query(uri, MEDIA_PROVISIONAL_PROJECTION, null, null, null)
-            ?: return ExactItemQuery.Failed
-        return cursor.use {
-            if (!it.moveToFirst()) return@use ExactItemQuery.Absent
-            val row =
-                MediaItemRow(
-                    id = it.requiredLong(MediaStore.MediaColumns._ID),
-                    displayName = it.requiredString(MediaStore.MediaColumns.DISPLAY_NAME),
-                    mimeType = it.requiredString(MediaStore.MediaColumns.MIME_TYPE),
-                    ownerPackageName = it.optionalString(MediaStore.MediaColumns.OWNER_PACKAGE_NAME),
-                )
-            val pending = it.requiredLong(MediaStore.MediaColumns.IS_PENDING)
-            if (it.moveToNext() || pending != 1L || !isExactMediaItem(row, expected)) {
-                ExactItemQuery.IdentityMismatch
-            } else {
-                ExactItemQuery.Exact
+    // A provider can recycle the URI of a deleted export before its replacement is staged.
+    fun queryPendingMediaRow(uriValue: String): ExactItemQuery =
+        providerQueryResult {
+            val address = parseMediaItemAddress(uriValue) ?: return@providerQueryResult ExactItemQuery.IdentityMismatch
+            val uri = mediaItemContentUri(address)
+            if (uri.toString() != uriValue) return@providerQueryResult ExactItemQuery.IdentityMismatch
+            val cursor = resolver.query(uri, MEDIA_PROVISIONAL_PROJECTION, null, null, null)
+                ?: return@providerQueryResult ExactItemQuery.Failed
+            cursor.use {
+                if (!it.moveToFirst()) return@use ExactItemQuery.Absent
+                val id = it.requiredLong(MediaStore.MediaColumns._ID)
+                val pending = it.requiredLong(MediaStore.MediaColumns.IS_PENDING)
+                if (id != address.id || it.moveToNext()) return@use ExactItemQuery.IdentityMismatch
+                when (pending) {
+                    0L -> ExactItemQuery.Absent
+                    1L -> ExactItemQuery.Exact
+                    else -> ExactItemQuery.Failed
+                }
             }
         }
-    }
 
     private fun deleteProvisionalSaf(
         marker: ProvisionalOutputCreate,
@@ -748,14 +748,15 @@ internal class ExactOutputDeleter(private val context: Context) {
                 expectedIdentity.mimeType,
                 owner,
             ),
+            pending = false,
         )
     }
 
-    private fun queryMediaItem(uri: Uri, expected: ExpectedMediaItem): ExactItemQuery {
+    private fun queryMediaItem(uri: Uri, expected: ExpectedMediaItem, pending: Boolean? = null): ExactItemQuery {
         val cursor =
             resolver.query(
                 uri,
-                MEDIA_PROJECTION,
+                if (pending == null) MEDIA_PROJECTION else MEDIA_PROVISIONAL_PROJECTION,
                 null,
                 null,
                 null,
@@ -769,7 +770,10 @@ internal class ExactOutputDeleter(private val context: Context) {
                     mimeType = it.requiredString(MediaStore.MediaColumns.MIME_TYPE),
                     ownerPackageName = it.optionalString(MediaStore.MediaColumns.OWNER_PACKAGE_NAME),
                 )
-            if (it.moveToNext() || !isExactMediaItem(row, expected)) {
+            val expectedState = if (pending == true) 1L else 0L
+            if (pending != null && it.requiredLong(MediaStore.MediaColumns.IS_PENDING) != expectedState ||
+                it.moveToNext() || !isExactMediaItem(row, expected)
+            ) {
                 ExactItemQuery.IdentityMismatch
             } else {
                 ExactItemQuery.Exact

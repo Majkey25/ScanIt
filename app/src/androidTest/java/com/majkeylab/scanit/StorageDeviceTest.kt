@@ -1,5 +1,6 @@
 package com.majkeylab.scanit
 
+import android.content.ContentValues
 import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -10,6 +11,7 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.system.Os
 import androidx.lifecycle.SavedStateHandle
@@ -197,6 +199,140 @@ class StorageDeviceTest {
         assertEquals("image/png", reopened.savedImages.single().mimeType)
         assertTrue(reopened.savedPdfDeleteVerified)
         assertTrue(reopened.savedImagesDeleteVerified)
+    }
+
+    @Test
+    fun reopenedPdfRetryKeepsItsNameAfterAReusedIdAndDelayedCleanup() = withScan { storage, cached ->
+        storage.savePdf(cached, "SeliaScanQA", null)
+        val directory = requireNotNull(cached.pdf.parentFile)
+        val entry = requireNotNull(cached.entryId)
+        fun read() = requireNotNull(readOutputMetadata(directory, cached.baseName, 1))
+        val created = requireNotNull(read().pdf)
+        val name = "Retry " + cached.baseName + ".pdf"
+        // The provider reused the missing document's ID for the row we just created.
+        rewriteOutputMetadata(directory, cached.baseName, entry, 1) {
+            it.copy(pdf = created.copy(displayName = name))
+        }
+        val journal = DurableOutputReplacement(
+            readMetadata = ::read,
+            writeMetadata = { expected, updated ->
+                rewriteOutputMetadata(directory, cached.baseName, entry, 1) {
+                    exactReplacementMetadataUpdate(it, expected, updated)
+                }
+            },
+            queryPdf = { ExactItemQuery.Absent },
+            deletePdf = { OutputDeleteStatus.Failed },
+            deleteImage = { error("Unexpected image cleanup") },
+        )
+        try {
+            journal.replacePdf(create = { created }, publish = { throw java.io.IOException("Interrupted") })
+            throw AssertionError("Expected publication failure")
+        } catch (_: java.io.IOException) {
+            assertEquals(created, read().stagedPdf)
+        }
+
+        fun reopen() = checkNotNull(storage.openSavedScan(cached.baseName))
+        val retry = reopen()
+        assertNull(read().stagedPdf)
+        assertNull(retry.savedPdf)
+        assertFalse(retry.savedPdfDeleteVerified)
+        assertEquals(name, retry.savedPdfDisplayName)
+        assertTrue(retry.savedPdfDeleted)
+        storage.savePdf(cached, "SeliaScanQA", null)
+        val restored = reopen()
+        assertEquals(name, restored.savedPdfDisplayName)
+        assertTrue(restored.savedPdfDeleteVerified)
+        assertFalse(restored.savedPdfDeleted)
+    }
+
+    @Test
+    fun failedResavePreservesDeletedImagesAndTheirName() = withScan(pageCount = 2) { storage, cached ->
+        val resolver = InstrumentationRegistry.getInstrumentation().targetContext.contentResolver
+        storage.saveImages(cached, "SeliaScanQA")
+        val saved = storage.renameImageOutputs(cached, "Retry " + cached.baseName).scan
+        assertTrue(saved.savedImagesDeleteVerified)
+        val names = saved.savedImages.map { it.displayName }
+        saved.galleryPages.forEach { uri -> assertEquals(1, resolver.delete(uri, null, null)) }
+        fun reopened() = checkNotNull(storage.openSavedScan(cached.baseName))
+        assertTrue(reopened().savedImagesDeleted)
+
+        val last = cached.pages.last()
+        val original = last.readBytes()
+        try {
+            last.writeText("Unreadable test image")
+            try {
+                storage.saveImages(cached, "SeliaScanQA")
+                throw AssertionError("Expected an invalid image to stop the save")
+            } catch (_: ImageSaveFailure) {
+                // The user can retry after the page is readable again.
+            }
+        } finally {
+            last.writeBytes(original)
+        }
+        val failed = reopened()
+        assertTrue(failed.savedImagesDeleted)
+        assertTrue(SaveNowTarget.Images in saveNowTargets(failed))
+        assertEquals(2, storage.saveImages(cached, "SeliaScanQA").size)
+        val restored = reopened()
+        assertEquals(names, restored.savedImages.map { it.displayName })
+        assertFalse(restored.savedImagesDeleted)
+        assertTrue(restored.savedImagesDeleteVerified)
+    }
+
+    @Test
+    fun recoveredCreateDistinguishesAPublishedImageFromAReusedPendingId() = withScan { storage, cached ->
+        val resolver = InstrumentationRegistry.getInstrumentation().targetContext.contentResolver
+        val directory = requireNotNull(cached.pdf.parentFile)
+        val entry = requireNotNull(cached.entryId)
+        val published = storage.saveImages(cached, "SeliaScanQA").single()
+        val old = requireNotNull(readOutputMetadata(directory, cached.baseName, 1)).images.single()
+        fun recover(ref: ImageOutputRef): SavedScan {
+            writeProvisionalOutputCreate(
+                directory,
+                ProvisionalOutputCreate(
+                    operationId = java.util.UUID.randomUUID().toString(),
+                    cacheId = cached.baseName, entryId = entry, kind = ProvisionalOutputKind.Image, page = 1,
+                    provider = ProvisionalOutputProvider.MediaStore, displayName = requireNotNull(ref.displayName),
+                    mimeType = "image/jpeg", treeUri = null, returnedUri = ref.uri,
+                ),
+                1,
+            )
+            val scan = checkNotNull(storage.openSavedScan(cached.baseName))
+            assertEquals(
+                ProvisionalOutputCreateReadResult.Absent,
+                readProvisionalOutputCreate(directory, cached.baseName, entry, 1),
+            )
+            return scan
+        }
+        assertEquals(listOf(published), recover(old).galleryPages)
+        assertEquals(1, resolver.delete(published, null, null))
+
+        val row = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, old.displayName)
+            put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/SeliaScanQA")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, row))
+        try {
+            val name = requireNotNull(resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null))
+                .use {
+                    assertTrue(it.moveToFirst())
+                    it.getString(0)
+                }
+            // Simulate a provider recycling the deleted row ID before a write finishes.
+            val reused = old.copy(uri = uri.toString(), displayName = name)
+            rewriteOutputMetadata(directory, cached.baseName, entry, 1) { it.copy(images = listOf(reused)) }
+            val recovered = recover(reused)
+            assertTrue(recovered.savedImagesDeleted)
+            assertTrue(recovered.galleryPages.isEmpty())
+            requireNotNull(resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null))
+                .use { assertFalse(it.moveToFirst()) }
+        } finally {
+            val remains = resolver.query(uri, arrayOf(MediaStore.MediaColumns.IS_PENDING), null, null, null)
+                ?.use { it.moveToFirst() && it.getInt(0) == 1 }
+            if (remains == true) resolver.delete(uri, "${MediaStore.MediaColumns.IS_PENDING} = 1", null)
+        }
     }
 
     @Test

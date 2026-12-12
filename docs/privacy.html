@@ -26,8 +26,8 @@
 
   <main id="main" class="policy" tabindex="-1">
     <h1>Privacy Policy</h1>
-    <p class="updated">Last updated: 2026-11-02</p>
-    <p>From version 2.0.0, both current editions are ad-free with all tools unlocked. Neither includes advertising, consent or Billing SDKs. Older Google Play versions are described in the legacy section below. Updating does not automatically cancel an existing subscription.</p>
+    <p class="updated">Last updated: 2026-12-12</p>
+    <p>From version 2.0.0, both current editions are ad-free with all tools unlocked. Neither includes advertising, advertising consent or Billing SDKs. Older Google Play versions are described in the legacy section below. Updating does not automatically cancel an existing subscription.</p>
 
     <p>This policy describes the public SeliaScan Android app and this SeliaScan website. Contact the maintainer at <a href="mailto:majkeylab@gmail.com">majkeylab@gmail.com</a> with privacy questions. Do not email private documents or credentials.</p>
     <p>Matěj Teplý, publishing as Majkey, maintains SeliaScan and is responsible for support correspondence received at that address.</p>
@@ -54,6 +54,10 @@
 
     <h3>Reusable signatures and stamps</h3>
     <p>Signature and stamp templates you save or import are stored separately from Recent scans in app-private storage excluded from Android backup. They remain until you use Delete selected in the signature/stamp editor, clear app data or uninstall. Removing a Recent scan does not remove these templates. Deleting a template does not erase marks already applied to saved or shared documents.</p>
+
+    <h2>Age checks in the Google Play edition</h2>
+    <p>Starting with version 2.1.2, the Google Play edition checks at startup whether Google Play requires age sharing. Only when sharing is mandatory does SeliaScan request access. If Google Play shares an age range, the app checks that the range is valid. If you need to verify your age, you can open Google Play from the notice or dismiss it.</p>
+    <p>SeliaScan does not store your age range or Google Play install ID. It saves the installation time on this device after a successful check and the last time it showed a verification notice. These timestamps prevent repeated checks after success and limit the notice to once a day. Clearing app data removes them. No scans or document text are sent for this check.</p>
 
     <h2>Google ML Kit Document Scanner</h2>
     <p>The scanner UI, models, and related resources are supplied through Google Play services. Google says document-scanner input and output are processed on-device and are not sent to Google servers. Google Play services may contact Google to download or update the scanner module, models, bug fixes, or compatibility information.</p>
@@ -86,7 +90,7 @@
     <p>Google Play Billing returns the monthly subscription or lifetime Premium product identifier, purchase state, acknowledgement state, and purchase token needed to buy or restore Premium for the current Google Play account. SeliaScan does not receive payment-card details, does not log purchase tokens, and does not persist a local Premium entitlement. Either confirmed product unlocks Document Actions and removes ads. The monthly subscription renews until canceled in Google Play. A pending purchase grants nothing until Google Play confirms it.</p>
 
     <h2>Information SeliaScan does not request</h2>
-    <p>Current editions have no account system, advertising SDK, billing SDK, first-party analytics, app-owned Internet access, contact access, local-network access, location access, or notification access. Only older Google Play versions include advertising, consent and Billing components. The scanner uses the Play services camera flow instead of requesting its own camera permission. Neither current edition requests broad legacy storage access.</p>
+    <p>Current editions have no account system, advertising SDK, billing SDK, first-party analytics, app-owned Internet access, contact access, local-network access, location access, or notification access. Only older Google Play versions include advertising, advertising consent and Billing components. The scanner uses the Play services camera flow instead of requesting its own camera permission. Neither current edition requests broad legacy storage access.</p>
 
     <h2>Support email and GitHub issues</h2>
     <p>Private support email is used to answer and investigate your request. The retention rule is deletion within 90 days after the case closes. A case closes when resolved, or after 90 days waiting for the requester's reply. Records needed for an actual unresolved refund, dispute or legal preservation duty are retained until that matter is resolved or the applicable statutory period ends; unrelated correspondence follows the 90-day rule. You can request earlier deletion where applicable rights allow it.</p>

@@ -174,7 +174,7 @@ private fun validatePreparedImageShareLocked(prepared: PreparedImageShare) {
     val root = prepared.shareRoot.absoluteFile
     val directory = prepared.directory.absoluteFile
     if (prepared.files.isEmpty() || prepared.files.size > MAX_SCAN_PAGES ||
-        prepared.displayNames.size != prepared.files.size || prepared.displayNames.any { !isShareDisplayName(it) } ||
+        prepared.displayNames.size != prepared.files.size || prepared.displayNames.any { !isSafeOutputDisplayName(it) } ||
         root.canonicalFile != root || directory.canonicalFile != directory ||
         directory.parentFile != root || !isPreparedImageShareDirectoryName(directory.name) ||
         prepared.files.any {
@@ -239,7 +239,7 @@ internal fun prepareImageShareCopies(
     if (outputs.isEmpty() || outputs.size > MAX_SCAN_PAGES || !isCanonicalUuid(operationId)) {
         throw IOException("Image share request is invalid")
     }
-    if (outputs.any { it.displayName != null && !isShareDisplayName(it.displayName) }) {
+    if (outputs.any { it.displayName != null && !isSafeOutputDisplayName(it.displayName) }) {
         throw IOException("Saved image share name is invalid")
     }
     if (outputs.map(PreparedImageSource::page) != outputs.map(PreparedImageSource::page).sorted() ||
@@ -510,11 +510,8 @@ internal fun Activity.launchShareChooser(
         false
     }
 
-private fun isShareDisplayName(value: String): Boolean =
-    isProviderDisplayName(value) && value != "." && value != ".." && '/' !in value && '\\' !in value
-
 private fun shareUri(context: Context, file: File, displayName: String = file.name): Uri {
-    if (!isShareDisplayName(displayName)) throw IOException("Share display name is invalid")
+    if (!isSafeOutputDisplayName(displayName)) throw IOException("Share display name is invalid")
     if (!file.isFile || file.length() <= 0L) {
         throw IOException("Share file is missing or empty")
     }

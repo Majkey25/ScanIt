@@ -18,6 +18,290 @@ import org.junit.Test
 
 class DurableOutputDeleteTest {
     @Test
+    fun reusedSafPdfDestinationRequiresConfirmedAbsenceBeforeCreation() {
+        val directory = Files.createTempDirectory("scanit-reused-output").toFile()
+        val original = exactPdf("content://docs/tree/root/document/scan", tree = true)
+        val marker = ProvisionalOutputCreate(
+            operationId = "123e4567-e89b-12d3-a456-426614174002",
+            cacheId = CACHE_ID, entryId = ENTRY_ID, kind = ProvisionalOutputKind.Pdf, page = null,
+            provider = ProvisionalOutputProvider.Saf, displayName = "scan.pdf", mimeType = "application/pdf",
+            treeUri = original.treeUri, returnedUri = null, fingerprint = original.outputFingerprint(),
+        )
+        try {
+            initializeOutputMetadata(directory, CACHE_ID, 1, 1L, ENTRY_ID)
+            val before = rewriteOutputMetadata(directory, CACHE_ID, ENTRY_ID, 1) { it.copy(pdf = original) }
+            var presence = ExactItemQuery.Exact
+            val mutations = mutableListOf<String>()
+            val replacement = replacement(
+                read = { requireNotNull(readOutputMetadata(directory, CACHE_ID, 1)) },
+                write = { expected, updated ->
+                    rewriteOutputMetadata(directory, CACHE_ID, ENTRY_ID, 1) {
+                        exactReplacementMetadataUpdate(it, expected, updated)
+                    }
+                },
+                queryPdf = { presence },
+                deletePdf = {
+                    mutations += "delete"
+                    OutputDeleteStatus.Deleted
+                },
+            )
+            fun save() = replacement.replacePdf(
+                create = { missingPdf ->
+                    createProviderOutputWithMarker(
+                        beforeCreate = { writeProvisionalOutputCreate(directory, marker, 1) },
+                        create = { original.uri },
+                        onCreated = { updateProvisionalOutputCreateUri(directory, marker, it, 1, missingPdf) },
+                    )
+                    mutations += "write"
+                    original
+                },
+                onStaged = { clearProvisionalOutputCreate(directory, marker.copy(returnedUri = it.uri), 1) },
+                publish = { it },
+            )
+            for (status in listOf(ExactItemQuery.Exact, ExactItemQuery.Failed, ExactItemQuery.IdentityMismatch)) {
+                presence = status
+                assertThrows(IOException::class.java) { save() }
+                assertEquals(emptyList<String>(), mutations)
+                assertEquals(before, readOutputMetadata(directory, CACHE_ID, 1))
+                assertEquals(
+                    ProvisionalOutputCreateReadResult.Valid(marker),
+                    readProvisionalOutputCreate(directory, CACHE_ID, ENTRY_ID, 1),
+                )
+                clearProvisionalOutputCreate(directory, marker, 1)
+            }
+            presence = ExactItemQuery.Absent
+            assertThrows(IOException::class.java) {
+                replacement.replacePdf(create = { throw IOException("Storage unavailable") }, publish = { it })
+            }
+            assertEquals(before, readOutputMetadata(directory, CACHE_ID, 1))
+            val saved = save().metadata
+            assertEquals(listOf("write"), mutations)
+            assertEquals(before.copy(version = OUTPUT_METADATA_VERSION), saved)
+            assertEquals(saved, readOutputMetadata(directory, CACHE_ID, 1))
+        } finally {
+            assertTrue(directory.deleteRecursively())
+        }
+    }
+
+    @Test
+    fun failedPdfResavePreservesTheMissingFilesNameAfterStaging() {
+        val directory = Files.createTempDirectory("scanit-missing-pdf").toFile()
+        val old = exactPdf("content://docs/tree/root/document/item", tree = true).copy(displayName = "Notes.pdf")
+        try {
+            initializeOutputMetadata(directory, CACHE_ID, 1, 1L, ENTRY_ID)
+            val before = rewriteOutputMetadata(directory, CACHE_ID, ENTRY_ID, 1) {
+                it.copy(pdf = old, version = OUTPUT_METADATA_VERSION)
+            }
+            fun read() = requireNotNull(readOutputMetadata(directory, CACHE_ID, 1))
+            val removed = mutableListOf<PdfOutputRef>()
+            val replacement = replacement(
+                read = ::read,
+                write = { expected, updated ->
+                    rewriteOutputMetadata(directory, CACHE_ID, ENTRY_ID, 1) {
+                        exactReplacementMetadataUpdate(it, expected, updated)
+                    }
+                },
+                queryPdf = { ExactItemQuery.Absent },
+                deletePdf = {
+                    removed += it
+                    OutputDeleteStatus.Deleted
+                },
+            )
+            for (fresh in listOf(
+                exactPdf("content://docs/tree/root/document/other", tree = true),
+                exactPdf(old.uri, tree = true),
+                exactPdf("content://docs/tree/folder/document/item", tree = true),
+            )) {
+                var staged: OutputMetadata? = null
+                assertThrows(IOException::class.java) {
+                    replacement.replacePdf(
+                        create = { fresh },
+                        onStaged = { staged = read() },
+                        publish = { throw IOException("Provider unavailable") },
+                    )
+                }
+                assertEquals(fresh, staged?.stagedPdf)
+                assertEquals(before, read())
+                assertEquals(listOf(fresh), removed)
+                removed.clear()
+                if (fresh.uri.endsWith("/other")) {
+                    // Reopen the exact journal that would survive an interruption after staging.
+                    rewriteOutputMetadata(directory, CACHE_ID, ENTRY_ID, 1) { requireNotNull(staged) }
+                    assertEquals(before, replacement.reconcile().metadata)
+                    assertEquals(listOf(fresh), removed)
+                    removed.clear()
+                } else {
+                    assertNull(staged?.pdf)
+                }
+            }
+        } finally {
+            assertTrue(directory.deleteRecursively())
+        }
+    }
+
+    @Test
+    fun recordsReusedPdfForRecoveryWhenBothStagingAndImmediateCleanupFail() {
+        val saved = exactPdf("content://docs/tree/root/document/item", tree = true).copy(displayName = "Notes.pdf")
+        val created = exactPdf("content://docs/tree/folder/document/item", tree = true)
+        var stored = metadata().copy(pdf = saved, version = OUTPUT_METADATA_VERSION)
+        var failWrite = true
+        val removed = mutableListOf<PdfOutputRef>()
+        val replacement = replacement(
+            read = { stored },
+            write = { expected, updated ->
+                if (failWrite) {
+                    failWrite = false
+                    throw IOException("Storage unavailable")
+                }
+                exactReplacementMetadataUpdate(stored, expected, updated).also { stored = it }
+            },
+            queryPdf = { ExactItemQuery.Absent },
+            deletePdf = {
+                removed += it
+                if (removed.size == 1) OutputDeleteStatus.Failed else OutputDeleteStatus.Deleted
+            },
+        )
+        assertThrows(IOException::class.java) {
+            replacement.replacePdf(create = { created }, publish = { error("Untracked PDF") })
+        }
+        assertEquals(created, stored.stagedPdf)
+        assertNull(stored.pdf)
+        val recovered = replacement.reconcile().metadata
+        assertNull(recovered.stagedPdf)
+        assertNull(recovered.pdf)
+        assertEquals(saved.displayName, recovered.retryPdfDisplayName)
+        assertEquals(listOf(created, created), removed)
+    }
+
+    @Test
+    fun reusedMediaRowKeepsRetryOnRollbackAndIsNotRetiredAfterSuccess() {
+        val directory = Files.createTempDirectory("scanit-resave-image").toFile()
+        val old = exactImage(1, "content://media/external/images/media/17")
+        val created = old.copy(sha256 = "ab".repeat(32))
+        val marker = ProvisionalOutputCreate(
+            operationId = "123e4567-e89b-12d3-a456-426614174002",
+            cacheId = CACHE_ID, entryId = ENTRY_ID, kind = ProvisionalOutputKind.Image, page = 1,
+            provider = ProvisionalOutputProvider.MediaStore, displayName = "page.jpg", mimeType = "image/jpeg",
+            treeUri = null, returnedUri = null,
+        )
+        try {
+            initializeOutputMetadata(directory, CACHE_ID, 1, 1L, ENTRY_ID)
+            val before = rewriteOutputMetadata(directory, CACHE_ID, ENTRY_ID, 1) {
+                it.copy(images = listOf(old), version = OUTPUT_METADATA_VERSION)
+            }
+            val deleted = mutableListOf<ImageOutputRef>()
+            val replacement = replacement(
+                read = { requireNotNull(readOutputMetadata(directory, CACHE_ID, 1)) },
+                write = { expected, updated ->
+                    rewriteOutputMetadata(directory, CACHE_ID, ENTRY_ID, 1) {
+                        exactReplacementMetadataUpdate(it, expected, updated)
+                    }
+                },
+                deleteImage = { deleted += it; OutputDeleteStatus.Deleted },
+            )
+            fun save(missing: List<ImageOutputRef>, publish: (ImageOutputRef) -> ImageOutputRef) =
+                replacement.replaceImages(
+                    pageCount = 1,
+                    missingImages = missing,
+                    create = {
+                        writeProvisionalOutputCreate(directory, marker, 1)
+                        updateProvisionalOutputCreateUri(directory, marker, created.uri, 1, missingImages = missing)
+                        created
+                    },
+                    onStaged = { clearProvisionalOutputCreate(directory, marker.copy(returnedUri = it.uri), 1) },
+                    publish = publish,
+                )
+            assertThrows(IOException::class.java) { save(emptyList()) { it } }
+            assertEquals(before, readOutputMetadata(directory, CACHE_ID, 1))
+            assertTrue(deleted.isEmpty())
+            clearProvisionalOutputCreate(directory, marker, 1)
+            assertThrows(IOException::class.java) { save(before.images) { throw IOException("publish failed") } }
+            assertEquals(before, readOutputMetadata(directory, CACHE_ID, 1))
+            assertEquals(listOf(created), deleted)
+            assertEquals(before.copy(images = listOf(created)), save(before.images) { it }.metadata)
+            assertEquals(listOf(created), deleted)
+        } finally {
+            assertTrue(directory.deleteRecursively())
+        }
+    }
+
+    @Test
+    fun recoveredReplacementNeverDeletesTheActiveDocumentThroughAnotherGrant() {
+        val activePdf = exactPdf("content://docs/tree/root/document/sub%3Ascan.pdf", tree = true)
+        val activeImage = exactImage(1, "content://docs/tree/root/document/sub%3Apage.png", tree = true)
+        val pdfAlias = exactPdf("content://docs/tree/sub/document/sub%3Ascan.pdf", tree = true)
+        val imageAlias = exactImage(1, "content://docs/tree/sub/document/sub%3Apage.png", tree = true)
+        val current = metadata().copy(pdf = activePdf, images = listOf(activeImage), version = OUTPUT_METADATA_VERSION)
+        val distinct = imageAlias.copy(page = 2, uri = "content://docs/tree/sub/document/sub%3Aold.png")
+        for (initial in listOf(
+            current.copy(stagedPdf = pdfAlias, stagedImages = listOf(imageAlias, distinct)),
+            current.copy(retiredPdf = pdfAlias, retiredImages = listOf(imageAlias, distinct)),
+        )) {
+            var stored = initial
+            val deleted = mutableListOf<String>()
+            val replacement = replacement(
+                read = { stored },
+                write = { expected, updated -> exactReplacementMetadataUpdate(stored, expected, updated).also { stored = it } },
+                deletePdf = { deleted += it.uri; OutputDeleteStatus.Deleted },
+                deleteImage = { deleted += it.uri; OutputDeleteStatus.Deleted },
+            )
+            assertEquals(current, replacement.reconcile().metadata)
+            assertEquals(current, replacement.reconcile().metadata)
+            assertEquals(listOf(distinct.uri), deleted)
+        }
+    }
+
+    @Test
+    fun aMediaCreateMarkerAlreadyOwnedByTheActivePdfDoesNotPermanentlyBlockTheScan() {
+        val pdf = exactPdf("content://media/external/downloads/1")
+        val metadata = metadata().copy(pdf = pdf, images = emptyList(), version = OUTPUT_METADATA_VERSION)
+        val marker = ProvisionalOutputCreate(
+            operationId = "123e4567-e89b-12d3-a456-426614174002",
+            cacheId = CACHE_ID, entryId = ENTRY_ID, kind = ProvisionalOutputKind.Pdf, page = null,
+            provider = ProvisionalOutputProvider.MediaStore, displayName = "scan.pdf", mimeType = "application/pdf",
+            treeUri = null, returnedUri = pdf.uri,
+        )
+        var cleared = false
+        val unknown = reconcileProvisionalOutputCreate(
+            marker, metadata,
+            delete = { error("Unverified media must not be deleted") },
+            clear = { error("The marker is needed for retry") },
+            queryPendingMediaRow = { ExactItemQuery.Failed },
+        )
+        assertTrue(unknown.blocking)
+        val recovered = reconcileProvisionalOutputCreate(
+            marker, metadata,
+            delete = { error("The active PDF must not be deleted") },
+            clear = { cleared = true },
+            queryPendingMediaRow = { ExactItemQuery.Absent },
+        )
+        assertTrue(cleared)
+        assertFalse(recovered.blocking)
+    }
+
+    @Test
+    fun interruptedSafCreateCannotDeleteAnActiveImageThroughEitherTreeGrant() {
+        val image = exactImage(1, "content://docs/tree/root/document/sub%3Apage.png", tree = true)
+        val current = metadata().copy(images = listOf(image), version = OUTPUT_METADATA_VERSION)
+        for (root in listOf("root", "sub")) {
+            val tree = "content://docs/tree/$root"
+            val marker = ProvisionalOutputCreate(
+                operationId = "123e4567-e89b-12d3-a456-426614174002",
+                cacheId = CACHE_ID, entryId = ENTRY_ID, kind = ProvisionalOutputKind.Image, page = 1,
+                provider = ProvisionalOutputProvider.Saf, displayName = "page.png", mimeType = "image/png",
+                treeUri = tree, returnedUri = "$tree/document/sub%3Apage.png", fingerprint = image.outputFingerprint(),
+            )
+            val recovery = reconcileProvisionalOutputCreate(
+                marker, current,
+                delete = { error("Active image must not be deleted") },
+                clear = { error("Ambiguous creation requires acknowledgement") },
+            )
+            assertTrue(recovery.blocking)
+            assertEquals(marker.operationId, recovery.acknowledgement?.operationId)
+        }
+    }
+
+    @Test
     fun partialSafRefreshIsJournaledWhenLaterImageValidationFails() {
         val tree = "content://documents/tree/root"
         val old = exactImage(1, "content://media/external/images/media/1")
@@ -1634,10 +1918,12 @@ class DurableOutputDeleteTest {
         deleteImage: (ImageOutputRef) -> OutputDeleteStatus = { OutputDeleteStatus.Deleted },
         reconcileStagedPdf: (PdfOutputRef) -> PdfOutputRef = { it },
         reconcileStagedImage: (ImageOutputRef) -> ImageOutputRef = { it },
+        queryPdf: (PdfOutputRef) -> ExactItemQuery = { ExactItemQuery.Exact },
     ) =
         DurableOutputReplacement(
             readMetadata = read,
             writeMetadata = write,
+            queryPdf = queryPdf,
             deletePdf = deletePdf,
             deleteImage = deleteImage,
             reconcileStagedPdf = reconcileStagedPdf,

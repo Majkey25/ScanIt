@@ -65,6 +65,8 @@ internal data class OutputMetadata(
     val retiredImages: List<ImageOutputRef> = emptyList(),
     val pdfSizeTarget: PdfSizeTarget? = null,
     val version: Int = OUTPUT_METADATA_VERSION_2,
+    // A provider can reuse a deleted document's ID. A retry name conveys no authority over that ID.
+    val retryPdfDisplayName: String? = null,
 )
 
 internal fun OutputMetadata.outputTreeUris(): Set<String> =
@@ -72,6 +74,30 @@ internal fun OutputMetadata.outputTreeUris(): Set<String> =
         listOfNotNull(pdf, stagedPdf, retiredPdf).mapNotNullTo(this) { it.treeUri }
         listOf(images, stagedImages, retiredImages).flatten().mapNotNullTo(this) { it.treeUri }
     }
+
+// Two folder grants can point at the same document. The provider assigns the document ID.
+private fun sameDestination(uri: String, tree: String?, otherUri: String, otherTree: String?): Boolean {
+    if (uri == otherUri) return true
+    if (tree == null || otherTree == null ||
+        !uri.startsWith("$tree/document/") || !otherUri.startsWith("$otherTree/document/")
+    ) return false
+    val first = URI(uri)
+    val second = URI(otherUri)
+    return first.authority == second.authority &&
+        first.path.removePrefix(URI(tree).path + "/document/") ==
+        second.path.removePrefix(URI(otherTree).path + "/document/")
+}
+
+internal fun OutputMetadata.tracksActiveOutput(uri: String, tree: String?): Boolean =
+    pdf?.let { sameDestination(uri, tree, it.uri, it.treeUri) } == true ||
+        images.any { sameDestination(uri, tree, it.uri, it.treeUri) }
+
+internal fun OutputMetadata.tracksOutput(uri: String, tree: String?): Boolean =
+    tracksActiveOutput(uri, tree) ||
+        listOfNotNull(stagedPdf, retiredPdf).any { sameDestination(uri, tree, it.uri, it.treeUri) } ||
+        listOf(stagedImages, retiredImages).any { refs ->
+            refs.any { sameDestination(uri, tree, it.uri, it.treeUri) }
+        }
 
 internal sealed interface OutputMetadataReadResult {
     data class Valid(val metadata: OutputMetadata) : OutputMetadataReadResult
@@ -96,6 +122,7 @@ internal fun encodeOutputMetadata(metadata: OutputMetadata, pageCount: Int): Byt
     if (metadata.removeRecentPending) json.put("removeRecentPending", true)
     if (metadata.version == OUTPUT_METADATA_VERSION) {
         metadata.pdfSizeTarget?.let { json.put("pdfSizeTarget", it.wireValue) }
+        metadata.retryPdfDisplayName?.let { json.put("retryPdfDisplayName", it) }
         metadata.stagedPdf?.let { json.put("stagedPdf", it.toJson()) }
         if (metadata.stagedImages.isNotEmpty()) {
             json.put("stagedImages", metadata.stagedImages.toJson())
@@ -188,6 +215,7 @@ internal fun decodeOutputMetadata(
                 stagedImages = stagedImages.value ?: return null,
                 retiredPdf = retiredPdf.value,
                 retiredImages = retiredImages.value ?: return null,
+                retryPdfDisplayName = (json.optionalString("retryPdfDisplayName") ?: return null).value,
                 pdfSizeTarget =
                     if (json.has("pdfSizeTarget")) {
                         decodePdfSizeTarget(json.strictString("pdfSizeTarget") ?: return null)
@@ -492,6 +520,9 @@ private fun isValidOutputMetadata(
         return false
     }
     if (metadata.version != OUTPUT_METADATA_VERSION && metadata.hasV3Data()) return false
+    metadata.retryPdfDisplayName?.let { name ->
+        if (metadata.pdf != null || metadata.retiredPdf != null || !isSafeOutputDisplayName(name)) return false
+    }
     if (metadata.version == OUTPUT_METADATA_LEGACY_VERSION &&
         (metadata.pdf?.pending == true || metadata.images.any(ImageOutputRef::pending))
     ) return false
@@ -513,7 +544,8 @@ private fun isValidOutputMetadata(
 }
 
 private fun OutputMetadata.hasV3Data(): Boolean =
-    stagedPdf != null ||
+    retryPdfDisplayName != null ||
+        stagedPdf != null ||
         stagedImages.isNotEmpty() ||
         retiredPdf != null ||
         retiredImages.isNotEmpty() ||
@@ -615,6 +647,9 @@ internal fun isContentUri(value: String): Boolean {
 
 internal fun isProviderDisplayName(value: String?): Boolean =
     value != null && value.length in 1..255 && value.none(Char::isISOControl)
+
+internal fun isSafeOutputDisplayName(value: String): Boolean =
+    isProviderDisplayName(value) && value != "." && value != ".." && '/' !in value && '\\' !in value
 
 internal fun upgradeLegacyImageReference(
     reference: ImageOutputRef,
@@ -733,6 +768,7 @@ private val ROOT_KEYS_V3 =
             "retiredPdf",
             "retiredImages",
             "pdfSizeTarget",
+            "retryPdfDisplayName",
         )
 private val REQUIRED_ROOT_KEYS = ROOT_KEYS_V2 - setOf("pdf", "removeRecentPending")
 private val PDF_KEYS =

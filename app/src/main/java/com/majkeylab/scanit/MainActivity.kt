@@ -251,6 +251,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && BuildConfig.FLAVOR == "play") {
+            checkPlayAgeSignalsOnLaunch()
+        }
         enableEdgeToEdge()
         val pendingUris = savedInstanceState?.getStringArrayList(PENDING_DOCUMENT_IMPORT_KEY)
         val pendingAction = DocumentImportAction.entries.firstOrNull {
