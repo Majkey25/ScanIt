@@ -3875,7 +3875,7 @@ internal class ScanViewModel(
                             result.successful,
                             reloadSucceeded = saved != null,
                             added =
-                                result.warnings +
+                                saved?.warnings.orEmpty() + result.warnings +
                                 listOfNotNull(
                                     UiMessage(R.string.state_update_failed).takeIf { saved == null },
                                 ),
@@ -4935,7 +4935,7 @@ internal class ScanViewModel(
                 successful = result.successful,
                 reloadSucceeded = refreshed != null,
                 added =
-                    result.warnings +
+                    refreshed?.warnings.orEmpty() + result.warnings +
                         listOfNotNull(
                             UiMessage(R.string.state_update_failed).takeIf { refreshed == null },
                         ),

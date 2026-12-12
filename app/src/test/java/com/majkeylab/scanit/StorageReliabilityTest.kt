@@ -102,6 +102,7 @@ class StorageReliabilityTest {
         )
         try {
             val returnedUri = "content://documents/tree/root/document/scan-1"
+            initializeOutputMetadata(directory, CACHE_ID, 1, 1L, ENTRY_ID)
             createProviderOutputWithMarker(
                 beforeCreate = { writeProvisionalOutputCreate(directory, marker, 1) },
                 create = {
@@ -207,6 +208,7 @@ class StorageReliabilityTest {
                 returnedUri = null,
             )
         try {
+            initializeOutputMetadata(directory, CACHE_ID, 1, 1L, ENTRY_ID)
             writeProvisionalOutputCreate(directory, requested, pageCount = 1)
             val withUri =
                 updateProvisionalOutputCreateUri(

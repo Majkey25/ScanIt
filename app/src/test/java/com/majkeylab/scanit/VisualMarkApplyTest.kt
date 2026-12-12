@@ -2,6 +2,7 @@ package com.majkeylab.scanit
 
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CancellationException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -235,6 +236,33 @@ class VisualMarkApplyTest {
         }
 
         assertEquals(emptyList<String>(), workDirectory.listFiles().orEmpty().map(File::getName))
+    }
+
+    @Test
+    fun cancelledCopyDiscardsOnlyThePendingPagesAndKeepsTheOriginals() {
+        val selected = temporaryFolder.newFile("selected.jpg").apply { writeBytes(byteArrayOf(1)) }
+        val bytes = ByteArray(128 * 1024) { it.toByte() }
+        val untouched = temporaryFolder.newFile("untouched.jpg").apply { writeBytes(bytes) }
+        val work = temporaryFolder.newFolder("pending")
+        val partial = File(work, scanSourcePageFileName("Scan_A_mark", 2))
+        val previous = File(work, "unrelated.jpg").apply { writeBytes(byteArrayOf(3)) }
+
+        assertThrows(CancellationException::class.java) {
+            writeMarkedSourcePages(
+                sourcePages = listOf(selected, untouched),
+                workDirectory = work,
+                derivedBaseName = "Scan_A_mark",
+                selectedPageIndex = 0,
+                isCancelled = {
+                    partial.isFile && partial.inputStream().use { it.channel.size() in 1L until untouched.length() }
+                },
+                renderSelectedPage = { _, output -> output.writeBytes(byteArrayOf(2)) },
+            )
+        }
+
+        assertEquals(listOf(previous), work.listFiles().orEmpty().toList())
+        assertArrayEquals(byteArrayOf(1), selected.readBytes())
+        assertArrayEquals(bytes, untouched.readBytes())
     }
 
     @Test

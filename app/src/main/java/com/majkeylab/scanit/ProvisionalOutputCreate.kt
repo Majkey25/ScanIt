@@ -92,6 +92,8 @@ internal fun updateProvisionalOutputCreateUri(
     expected: ProvisionalOutputCreate,
     returnedUri: String,
     pageCount: Int,
+    missingPdf: PdfOutputRef? = null,
+    missingImages: List<ImageOutputRef> = emptyList(),
 ): ProvisionalOutputCreate =
     updateProvisionalOutputCreateIdentity(
         directory,
@@ -99,6 +101,8 @@ internal fun updateProvisionalOutputCreateUri(
         returnedUri,
         expected.displayName,
         pageCount,
+        missingPdf,
+        missingImages,
     )
 
 internal fun updateProvisionalOutputCreateIdentity(
@@ -107,11 +111,27 @@ internal fun updateProvisionalOutputCreateIdentity(
     returnedUri: String,
     displayName: String,
     pageCount: Int,
+    missingPdf: PdfOutputRef? = null,
+    missingImages: List<ImageOutputRef> = emptyList(),
 ): ProvisionalOutputCreate {
     if (expected.returnedUri != null && expected.returnedUri != returnedUri) {
         throw IOException("Provisional output URI changed")
     }
     val updated = expected.copy(returnedUri = returnedUri, displayName = displayName)
+    if (expected.returnedUri == null) {
+        val metadata = readOutputMetadata(directory, expected.cacheId, pageCount)
+            ?.takeIf { it.entryId == expected.entryId } ?: throw IOException("Output metadata changed during creation")
+        val tracked = if (missingPdf != null && expected.kind == ProvisionalOutputKind.Pdf && metadata.pdf == missingPdf) {
+            metadata.copy(pdf = null)
+        } else if (missingImages.isNotEmpty() && expected.kind == ProvisionalOutputKind.Image &&
+            expected.provider == ProvisionalOutputProvider.MediaStore && metadata.images == missingImages
+        ) {
+            metadata.copy(images = emptyList())
+        } else metadata
+        if (tracked.tracksOutput(returnedUri, expected.treeUri)) {
+            throw IOException("Provider output is not a new destination")
+        }
+    }
     writeProvisionalOutputCreate(directory, updated, pageCount, expected)
     return updated
 }
@@ -214,6 +234,7 @@ internal fun reconcileProvisionalOutputCreate(
     metadata: OutputMetadata,
     delete: (ProvisionalOutputCreate) -> OutputDeleteStatus,
     clear: () -> Unit,
+    queryPendingMediaRow: (String) -> ExactItemQuery = { ExactItemQuery.Failed },
 ): ProvisionalOutputCreateReconciliation {
     val warning = UiMessage(R.string.output_create_cleanup_required)
     if (marker.cacheId != metadata.cacheId || marker.entryId != metadata.entryId) {
@@ -228,7 +249,23 @@ internal fun reconcileProvisionalOutputCreate(
     if (metadata.hasStagedProvisionalOutput(marker, returnedUri)) {
         return clearResolvedProvisionalOutput(warning, clear)
     }
-    return when (delete(marker)) {
+    val status = when {
+        marker.provider == ProvisionalOutputProvider.MediaStore && metadata.tracksActiveOutput(returnedUri, null) -> {
+            // Only a new pending row may be removed. The deleter verifies ownership, name,
+            // type and pending state again at deletion. Keep a published row intact.
+            when (queryPendingMediaRow(returnedUri)) {
+                ExactItemQuery.Absent -> OutputDeleteStatus.Absent
+                ExactItemQuery.Exact ->
+                    if (metadata.pdf?.let { it.uri == returnedUri && it.pending } == true ||
+                        metadata.images.any { it.uri == returnedUri && it.pending }
+                    ) OutputDeleteStatus.Failed else delete(marker)
+                ExactItemQuery.Failed, ExactItemQuery.IdentityMismatch -> OutputDeleteStatus.Failed
+            }
+        }
+        metadata.tracksOutput(returnedUri, marker.treeUri) -> OutputDeleteStatus.IdentityMismatch
+        else -> delete(marker)
+    }
+    return when (status) {
         OutputDeleteStatus.Deleted,
         OutputDeleteStatus.Absent,
         -> {

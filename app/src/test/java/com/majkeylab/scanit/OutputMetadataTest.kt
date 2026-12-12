@@ -539,6 +539,25 @@ class OutputMetadataTest {
     }
 
     @Test
+    fun retryNameIsPresentationOnlyAndCannotOverrideAnotherDocument() {
+        val retry = OutputMetadata(
+            entryId = entryId, cacheId = cacheId, createdAtEpochMs = 1L,
+            version = 3, retryPdfDisplayName = "Původní.pdf",
+        )
+        val bytes = encodeOutputMetadata(retry, 1)
+        assertEquals(retry, decodeOutputMetadata(bytes, cacheId, 1))
+        val raw = bytes.toString(StandardCharsets.UTF_8)
+        for (invalid in listOf("../Other.pdf", "..", "", "a".repeat(256))) {
+            assertNull(decode(raw.replace("Původní.pdf", invalid), 1))
+        }
+        assertNull(decode(raw.replace("\"version\":3", "\"version\":2"), 1))
+        val pdf = exactPdf("content://media/external/downloads/1")
+        for (conflict in listOf(retry.copy(pdf = pdf), retry.copy(retiredPdf = pdf))) {
+            assertThrows(IllegalArgumentException::class.java) { encodeOutputMetadata(conflict, 1) }
+        }
+    }
+
+    @Test
     fun v3RejectsUnknownDataUnsafeUrisFormatMismatchAndDuplicateUris() {
         val current = exactImage(1, "content://media/external/images/current")
         val metadata =

@@ -891,10 +891,10 @@ class PureLogicTest {
         val buildTool = File(repository, "tools/build.ps1").readText()
         val wrapper = File(repository, "gradle/wrapper/gradle-wrapper.properties").readText()
 
-        assertTrue(build.contains("versionCode = 63"))
-        assertTrue(build.contains("versionName = \"2.1.1\""))
-        assertTrue(verifier.contains("\$expectedVersionCode = \"63\""))
-        assertTrue(verifier.contains("\$expectedVersionName = \"2.1.1\""))
+        assertTrue(build.contains("versionCode = 64"))
+        assertTrue(build.contains("versionName = \"2.1.2\""))
+        assertTrue(verifier.contains("\$expectedVersionCode = \"64\""))
+        assertTrue(verifier.contains("\$expectedVersionName = \"2.1.2\""))
         assertTrue(rootBuild.contains("version \"9.5.1\""))
         assertTrue(wrapper.contains("gradle-9.9.3-bin.zip"))
         assertTrue(wrapper.contains("4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b"))
@@ -2757,6 +2757,12 @@ class PureLogicTest {
         assertSame(exact, matchingSavedScan(exact, action))
         assertNull(matchingSavedScan(unreadable, action))
         assertNull(matchingSavedScan(replacement, action))
+        val acknowledgement = UnknownOutputCreateAcknowledgement(CACHE_ID, ENTRY_ID, "save-operation")
+        val blocked = unreadable.copy(unknownOutputCreateAcknowledgement = acknowledgement)
+        assertSame(blocked, matchingSavedScan(blocked, action))
+        assertNull(matchingSavedScan(blocked.copy(unknownOutputCreateAcknowledgement =
+            acknowledgement.copy(entryId = OTHER_ENTRY_ID)), action))
+        assertNull(matchingSavedScan(replacement.copy(unknownOutputCreateAcknowledgement = acknowledgement), action))
         assertEquals(
             emptyList<UiMessage>(),
             mergeSaveNowWarnings(
