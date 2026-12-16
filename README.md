@@ -20,6 +20,28 @@ SeliaScan is the new product name for ScanIt. The Android package and existing r
   <a href="https://github.com/Majkey25/ScanIt/releases/latest"><img src="docs/play-store/assets/feature-graphic.png" width="100%" alt="SeliaScan document scanner."></a>
 </p>
 
+## Choose a document workflow
+
+**Keep the original PDF** if you need searchable text, interactive fields or digital signatures. Editing an imported PDF starts with page images. A signature you draw in the editor becomes a visual mark.
+
+```mermaid
+flowchart TD
+    Camera["Scan paper or choose gallery images"] --> Review["Scanner review"]
+    Review --> Result["Result"]
+    Result -->|Edit| Editor["Annotate page images"]
+    PDF["Document tools → Open PDF"] --> Editor
+    Editor -->|Save copy| Copy["New flattened document"]
+    Result -->|Save| File["PDF or gallery images"]
+```
+
+| Goal | Start here |
+| --- | --- |
+| Keep a scan after temporary files are cleared | Save it from Result to a folder or Gallery |
+| Add handwriting to an existing PDF | Recent scans → Document tools → Open PDF |
+| Extract images or combine them into a PDF | Convert → PDF to images or Images to PDF |
+
+[PDF import](app/src/main/java/com/majkeylab/scanit/PdfImport.kt) prepares the pages. The [editor canvas](app/src/main/java/com/majkeylab/scanit/DocumentEditorCanvas.kt) handles marks on top of them.
+
 ## v2.1.0 Document editor
 
 Add notes and drawings to scans and imported PDF copies.
