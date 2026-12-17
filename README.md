@@ -221,7 +221,7 @@ This patch adds linked legal policies and clearer storage and speech-service
 disclosures. Public functionality is unchanged from 1.8.0; the Play-only purchase
 controls are not part of this app.
 
-The stable GitHub edition is fully open source under the MIT License. It has no
+The current GitHub source is available under the MIT License. It has no
 ads, consent flow, Billing, Premium tier, paywall, or feature locks. Every scan,
 signing, file-editing, cleanup, OCR, redaction, and Document Action feature is
 available immediately. Buy Me a Coffee remains an optional donation and does
@@ -457,7 +457,7 @@ accepted; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-SeliaScan's stable GitHub edition is open source under the [MIT License](LICENSE).
+The current SeliaScan source is available under the [MIT License](LICENSE). Third-party components retain their own terms. See [third-party notices](THIRD_PARTY_NOTICES.md). For older releases, check the license shipped with each version.
 
 ## Support
 
