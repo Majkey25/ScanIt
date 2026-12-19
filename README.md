@@ -16,6 +16,8 @@ SeliaScan is the new product name for ScanIt. The Android package and existing r
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-111111"></a>
 </p>
 
+New here? [Contribute to SeliaScan](CONTRIBUTING.md).
+
 <p align="center">
   <a href="https://github.com/Majkey25/ScanIt/releases/latest"><img src="docs/play-store/assets/feature-graphic.png" width="100%" alt="SeliaScan document scanner."></a>
 </p>
@@ -447,13 +449,16 @@ JAR instead.
 - Visual marks do not verify identity, authorization, or document integrity.
 - The repository does not contain production signing material.
 
-## Feedback
+## Contributing and feedback
 
-Suggestions and reproducible bug reports are welcome through
-[GitHub Issues](https://github.com/Majkey25/ScanIt/issues) or
-[majkeylab@gmail.com](mailto:majkeylab@gmail.com). Never send private documents,
-credentials, or device identifiers. Code pull requests are not currently
-accepted; see [CONTRIBUTING.md](CONTRIBUTING.md).
+Contributions are welcome from anyone, including first-time Android developers.
+Send a focused fix from a fork, improve a translation, or help us reproduce a
+bug with a synthetic document. [Start with the contributor guide](CONTRIBUTING.md)
+for the debug build, tests, and when to discuss an idea before coding.
+
+For suggestions or reproducible bugs, use [GitHub Issues](https://github.com/Majkey25/ScanIt/issues)
+or [majkeylab@gmail.com](mailto:majkeylab@gmail.com). Never send private documents,
+credentials, or device identifiers. Report vulnerabilities [privately](SECURITY.md).
 
 ## License
 

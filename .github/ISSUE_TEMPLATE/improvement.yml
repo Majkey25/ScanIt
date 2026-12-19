@@ -1,0 +1,17 @@
+name: Feature or improvement
+description: Discuss a user problem or larger change before implementing it.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the workflow and what gets in the way. Use a fictional document, not a private scan.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would a successful change look like?
+      description: Give one observable result. A proposed implementation is optional.
+    validations:
+      required: true
