@@ -6,6 +6,7 @@ import java.io.OutputStream
 import java.math.RoundingMode
 import java.nio.charset.StandardCharsets
 import java.util.Base64
+import java.util.Locale
 import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
 
@@ -40,7 +41,7 @@ internal class PdfOutput(output: OutputStream) : FilterOutputStream(output) {
 }
 
 /**
- * Invisible words over the page image. Codes are UTF-16 units and every code maps to one blank glyph,
+ * Invisible words over the page image. Codes are UTF-16 units and every code maps to one invisible glyph,
  * so any script can be searched and copied without embedding a real font.
  */
 internal fun pdfTextOperators(
@@ -66,7 +67,7 @@ internal fun pdfTextOperators(
             append(pdfNumber(scale)).append(" Tz ")
             append("1 0 0 1 ").append(pdfNumber(left)).append(' ')
             append(pdfNumber(baseline)).append(" Tm <")
-            text.forEach { append("%04X".format(java.util.Locale.ROOT, it.code)) }
+            text.forEach { append("%04X".format(Locale.ROOT, it.code)) }
             append("> Tj\n")
         }
         append("ET\n")
@@ -99,7 +100,7 @@ internal fun writePdfTextFont(output: PdfOutput, firstObject: Int, offsets: Long
     )
     val font = Base64.getDecoder().decode(BLANK_FONT_BASE64)
     output.deflatedStream(fontFile, offsets, font, "/Length1 ${font.size} ")
-    // Every code uses glyph 1, the blank glyph.
+    // Every code uses glyph 1.
     output.deflatedStream(glyphMap, offsets, ByteArray(2 * 65_536) { (it and 1).toByte() })
     output.deflatedStream(unicodeMap, offsets, UNICODE_MAP.toByteArray(StandardCharsets.US_ASCII))
 }
@@ -179,17 +180,30 @@ private const val GLYPH_WIDTH = 500
 private const val FONT_ASCENT = 800
 private const val FONT_DESCENT = -200
 
-/** A 252-byte TrueType font made for this app. Its only glyphs are blank. */
+/**
+ * A 272-byte TrueType font made for this app. Its glyph is a zero-area line across the em box: nothing
+ * is painted even if a viewer ignores invisible mode, but search highlights still get the word height.
+ */
 private const val BLANK_FONT_BASE64 =
-    "AAEAAAAGAEAAAgAgZ2x5ZgAAAAAAAAD4AAAAAWhlYWRfFkDgAAAAbAAAADZoaGVhAyIBLgAAAKQAAAAkaG10eAH0" +
-        "AAAAAADoAAAABmxvY2EAAAAAAAAA8AAAAAZtYXhwAAMAAgAAAMgAAAAgAAEAAAABAABu0JWXXw889QADA+gAAAAA" +
-        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAIAAAAAAAAAAQAAAyD/OAAAAfQAAAAAAAAAAQAAAAAAAAAAAAAAAAAA" +
-        "AAEAAQAAAAIAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAH0AAAAAAAAAAAAAAAAAAAAAAAA"
+    "AAEAAAAGAEAAAgAgZ2x5ZuxN3vkAAAD4AAAAFmhlYWRhC0M4AAAAbAAAADZoaGVhBRYBLgAAAKQAAAAkaG10eAH0AAAA" +
+        "AADoAAAABmxvY2EACwAAAAAA8AAAAAZtYXhwAAQABAAAAMgAAAAgAAEAAAABAACOStLcXw889QADA+gAAAAAAAAAAAAA" +
+        "AAAAAAAAAAD/OAH0AyAAAAADAAIAAAAAAAAAAQAAAyD/OAAAAfQAAAAAAfQAAQAAAAAAAAAAAAAAAAAAAAEAAQAAAAIA" +
+        "AgABAAAAAAACAAAAAAAAAAAAAAAAAAAAAAH0AAAAAAAAAAAAAAALAAAAAQAA/zgB9AMgAAEAABUBAfTIA+gAAAA="
 
-private const val UNICODE_MAP =
-    "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n" +
-        "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n" +
-        "/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n" +
-        "1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n" +
-        "1 beginbfrange\n<0000> <FFFF> <0000>\nendbfrange\n" +
-        "endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n"
+/** Maps every UTF-16 unit to itself. A range may only vary its last byte, and a block holds 100 ranges. */
+private val UNICODE_MAP =
+    buildString {
+        append("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n")
+        append("/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n")
+        append("/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n")
+        append("1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n")
+        (0..255).chunked(100).forEach { block ->
+            append("${block.size} beginbfrange\n")
+            block.forEach { high ->
+                val prefix = "%02X".format(Locale.ROOT, high)
+                append("<${prefix}00> <${prefix}FF> <${prefix}00>\n")
+            }
+            append("endbfrange\n")
+        }
+        append("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n")
+    }

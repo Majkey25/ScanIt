@@ -6,7 +6,7 @@
     <string name="open_file">Abrir archivo</string>
     <string name="pdf_to_images">PDF a imágenes</string>
     <string name="images_to_pdf">Imágenes a PDF</string>
-    <string name="document_import_hint">Los originales no cambian. Los PDF importados se convierten en imágenes de páginas sin enlaces ni campos de formulario. Al abrir no se guarda automáticamente; las conversiones guardan solo el formato elegido.</string>
+    <string name="document_import_hint">Los originales no cambian. Los PDF importados se convierten en imágenes de páginas sin enlaces, campos de formulario ni texto seleccionable. Al guardar una copia editada se vuelve a añadir el texto reconocido. Al abrir no se guarda automáticamente; las conversiones guardan solo el formato elegido.</string>
     <string name="opening_file">Abriendo archivo…</string>
     <string name="file_import_failed">No se pudo abrir el archivo. Elige un PDF o una imagen válidos.</string>
     <string name="file_import_password">Este PDF está protegido con contraseña. Abre una copia sin protección.</string>

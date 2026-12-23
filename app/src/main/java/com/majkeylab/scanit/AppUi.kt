@@ -341,7 +341,15 @@ internal fun ScanItApp(
         } else {
             when (state) {
                 ScreenState.Ready -> ProcessingScreen(stringResource(R.string.opening_scanner))
-                is ScreenState.Processing -> ProcessingScreen(state.message.resolve(), state.pageProgress)
+                is ScreenState.Processing ->
+                    ProcessingScreen(
+                        message = state.message.resolve(),
+                        pageProgress =
+                            state.pageProgress?.let { (page, pageCount) ->
+                                stringResource(R.string.page_position_short, page, pageCount)
+                            },
+                        preview = state.preview,
+                    )
                 is ScreenState.Failure ->
                     FailureScreen(
                         message = state.message.resolve(),
@@ -422,7 +430,15 @@ internal fun ScanItApp(
 }
 
 @Composable
-private fun ProcessingScreen(message: String, pageProgress: Pair<Int, Int>? = null) {
+private fun ProcessingScreen(
+    message: String,
+    pageProgress: String? = null,
+    preview: Bitmap? = null,
+) {
+    if (preview != null) {
+        PagePreparationScreen(message, pageProgress, preview)
+        return
+    }
     Scaffold(contentWindowInsets = WindowInsets.safeDrawing) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
@@ -432,17 +448,60 @@ private fun ProcessingScreen(message: String, pageProgress: Pair<Int, Int>? = nu
             CircularProgressIndicator()
             Spacer(Modifier.height(20.dp))
             Text(message, style = MaterialTheme.typography.bodyLarge)
-            pageProgress?.let { (page, pageCount) ->
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    stringResource(R.string.page_position_short, page, pageCount),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 }
+
+/** Places the page and status exactly where ResultScreen shows them, so nothing jumps when it opens. */
+@Composable
+private fun PagePreparationScreen(message: String, pageProgress: String?, preview: Bitmap) {
+    Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
+        topBar = {
+            CompactTopBar(title = "", onRecent = {}, onSettings = {}, actionsEnabled = false)
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth().height(RESULT_PAGE_HEIGHT).padding(horizontal = 16.dp),
+            ) {
+                Image(
+                    bitmap = preview.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize().padding(4.dp),
+                    contentScale = ContentScale.Fit,
+                )
+            }
+            PageStatusRow(pageProgress, busyMessage = message)
+        }
+    }
+}
+
+@Composable
+private fun PageStatusRow(pagePosition: String?, busyMessage: String?) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        pagePosition?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
+        busyMessage?.let {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            Text(
+                it,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+    }
+}
+
+private val RESULT_PAGE_HEIGHT = 360.dp
 
 @Composable
 private fun FailureScreen(
@@ -593,7 +652,7 @@ private fun ResultScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     pageSpacing = 8.dp,
                     userScrollEnabled = actionsEnabled && pageCount > 1,
-                    modifier = Modifier.fillMaxWidth().height(360.dp),
+                    modifier = Modifier.fillMaxWidth().height(RESULT_PAGE_HEIGHT),
                     key = { page -> scan.cached.pages[page].absolutePath },
                 ) { page ->
                     ResultPagerPage(
@@ -610,21 +669,12 @@ private fun ResultScreen(
                 }
             }
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(pagePosition, style = MaterialTheme.typography.titleMedium)
-                    if (result.outputSaveInProgress) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Text(
-                            stringResource(R.string.saving_document),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        )
-                    }
-                }
+                PageStatusRow(
+                    pagePosition = pagePosition,
+                    busyMessage =
+                        stringResource(R.string.saving_document)
+                            .takeIf { result.outputSaveInProgress },
+                )
             }
             item {
                 if (stackSecondaryActions) {

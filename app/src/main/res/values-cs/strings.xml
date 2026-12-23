@@ -6,7 +6,7 @@
     <string name="open_file">Otevřít soubor</string>
     <string name="pdf_to_images">PDF na obrázky</string>
     <string name="images_to_pdf">Obrázky do PDF</string>
-    <string name="document_import_hint">Původní soubory se nemění. Importovaná PDF se převedou na obrázky stránek bez odkazů a formulářových polí. Otevření souboru ho automaticky neuloží; převody ukládají pouze zvolený formát.</string>
+    <string name="document_import_hint">Původní soubory se nemění. Importovaná PDF se převedou na obrázky stránek bez odkazů, formulářových polí a označitelného textu. Uložením upravené kopie se do ní rozpoznaný text znovu přidá. Otevření souboru ho automaticky neuloží; převody ukládají pouze zvolený formát.</string>
     <string name="opening_file">Otevírání souboru…</string>
     <string name="file_import_failed">Soubor se nepodařilo otevřít. Vyberte platné PDF nebo obrázek.</string>
     <string name="file_import_password">Toto PDF je chráněné heslem. Otevřete kopii bez ochrany.</string>

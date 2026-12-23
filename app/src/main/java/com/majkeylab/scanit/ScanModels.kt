@@ -1739,6 +1739,8 @@ internal sealed interface ScreenState {
         val canNavigateBack: Boolean,
         /** Page being read and the page count, when a longer document is prepared. */
         val pageProgress: Pair<Int, Int>? = null,
+        /** First page of the document, shown while the rest is prepared. */
+        val preview: Bitmap? = null,
     ) : ScreenState
 
     data class Result(

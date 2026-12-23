@@ -1844,6 +1844,28 @@ class PureLogicTest {
     }
 
     @Test
+    fun interruptedAutomaticSaveSurvivesRestartUntilItsOwnScanIsSaved() {
+        val (preferences, values) = inMemoryPreferences()
+        val pending =
+            PendingAutomaticSave(
+                "Scan_2026-12-23_12-00-00",
+                "00000000-0000-0000-0000-000000000001",
+                SaveNowTarget.Both,
+            )
+        SettingsStore(preferences, "Scanned document").rememberAutomaticSave(pending)
+
+        val restarted = SettingsStore(preferences, "Scanned document")
+        assertEquals(pending, restarted.pendingAutomaticSave())
+        restarted.forgetAutomaticSave("Scan_other")
+        assertEquals(pending, restarted.pendingAutomaticSave())
+        restarted.forgetAutomaticSave(pending.cacheId)
+        assertNull(restarted.pendingAutomaticSave())
+
+        values["pending_automatic_save"] = "Both:entry:../escape"
+        assertNull(restarted.pendingAutomaticSave())
+    }
+
+    @Test
     fun settingsSurviveStoreRecreationUsedByAppUpdates() {
         val (preferences, _) = inMemoryPreferences()
         val treeUri = "content://docs/tree/scans"

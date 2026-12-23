@@ -1752,6 +1752,7 @@ internal class ScanViewModel(
                                         ) else withImportedDocumentPages(
                                             getApplication(), pageUris, importAction,
                                         ) { importedPages ->
+                                            showProcessingPreview(importedPages.first().toFile())
                                             storage.cacheStagedScan(
                                                 importedPages.map(Uri::toFile), googleScannerAppearanceSettings(),
                                                 settings.pdfSizeTarget,
@@ -1838,6 +1839,13 @@ internal class ScanViewModel(
                                     ?: throw IOException(
                                         "Cached scan output metadata is unavailable",
                                     )
+                            val target = automaticOutputTarget(prepared.settings)
+                            val entryId = opened.cached.entryId
+                            if (target != null && entryId != null) {
+                                settingsStore.rememberAutomaticSave(
+                                    PendingAutomaticSave(opened.cached.baseName, entryId, target),
+                                )
+                            }
                             ScreenState.Result(
                                 scan =
                                     opened.copy(
@@ -1923,12 +1931,22 @@ internal class ScanViewModel(
         return true
     }
 
-    private suspend fun detectPageOrientations(pages: List<File>): List<ImageExifOrientation> =
-        pageTextRecognizer.recognizeAvailable(
+    private suspend fun detectPageOrientations(pages: List<File>): List<ImageExifOrientation> {
+        showProcessingPreview(pages.first())
+        return pageTextRecognizer.recognizeAvailable(
             pages,
             currentResolvedOcrScript(),
             onPageStarted = { reportPageProgress(it, pages.size) },
         ).map { it?.orientation ?: ImageExifOrientation.Normal }
+    }
+
+    /** Runs on a worker thread. The preview is optional, so a page that cannot be decoded is ignored. */
+    private fun showProcessingPreview(page: File) {
+        val preview = storage.loadThumbnail(page, RESULT_PREVIEW_SIZE) ?: return
+        mutableState.update { state ->
+            if (state is ScreenState.Processing) state.copy(preview = preview) else state
+        }
+    }
 
     /** Called by [storage] on its own worker thread. Pages already read for orientation are remembered. */
     private fun recognizeWords(
@@ -3903,6 +3921,7 @@ internal class ScanViewModel(
                     val result =
                         withContext(Dispatchers.IO) {
                             saveCurrentOutputs(current.scan, target, settings)
+                                .also { settingsStore.forgetAutomaticSave(current.scan.cached.baseName) }
                         }
                     val latest = mutableState.value as? ScreenState.Result ?: return@launch
                     val latestEntryId = latest.scan.cached.entryId ?: return@launch
@@ -3950,6 +3969,33 @@ internal class ScanViewModel(
                     resultSaveGate.complete(action)
                 }
             }
+    }
+
+    /** Finishes an automatic save that stopped because the app was closed right after a scan. */
+    private fun resumeAutomaticSave() {
+        viewModelScope.launch {
+            val pending =
+                withContext(Dispatchers.IO) { settingsStore.pendingAutomaticSave() } ?: return@launch
+            val shown = (mutableState.value as? ScreenState.Result)?.scan?.cached
+            if (shown?.baseName == pending.cacheId && shown.entryId == pending.entryId) {
+                saveOutputs(pending.target, currentSettings())
+                return@launch
+            }
+            withContext(Dispatchers.IO) {
+                try {
+                    storage.openSavedScan(pending.cacheId)
+                        ?.takeIf { it.cached.entryId == pending.entryId }
+                        ?.let { saveCurrentOutputs(it, pending.target) }
+                } catch (_: IOException) {
+                    // The scan stays in Recent, where it can still be saved by hand.
+                }
+                settingsStore.forgetAutomaticSave(pending.cacheId)
+            }
+            refreshRecentCache(
+                protectedCacheId =
+                    (mutableState.value as? ScreenState.Result)?.scan?.cached?.baseName,
+            )
+        }
     }
 
     fun navigateBack() {
@@ -4254,6 +4300,7 @@ internal class ScanViewModel(
                                 }
                             }
                         }
+                        resumeAutomaticSave()
                     }
                 }
             }

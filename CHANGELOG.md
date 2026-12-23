@@ -10,13 +10,27 @@
 ### Faster
 * Smart cleanup and the other local filters use all processor cores. Their output is identical to 2.1.2, pixel for pixel.
 * Pages of one document are rendered at the same time when the device has enough memory.
-* The result appears as soon as the document is ready. Automatic saving continues on that screen.
+* The first page shows right after scanning, while the text is read. The result opens before automatic saving, which continues on that screen. If the app is closed in the meantime, saving finishes on the next start.
 * One recognition pass per page now serves page rotation, the text layer and Document Actions, so extracting text from a new scan no longer reads the pages again.
 
 ### Fixed
 * Smart cleanup of a whole document stores black-and-white pages without JPEG compression. The PDF is many times smaller and its text has clean edges.
 * Swiping between pages no longer replaces a loaded preview with a spinner.
 * Document Actions keep words that touch the page edge.
+
+### Measured on 3.0.0
+Six synthetic A4 pages (2480 x 3508 px) on a Huawei YAL-L21 with Android 10, debug builds of 2.1.2 and 3.0.0 run one after the other on the same phone:
+
+| Step | 2.1.2 | 3.0.0 |
+| --- | --- | --- |
+| Smart cleanup, six pages | 14.6 s | 3.8 s |
+| Smart cleanup PDF size | 11.5 MB | 0.84 MB |
+| One page, black and white filter | 1.86 s | 0.12 s |
+| PDF with a 1 MB goal | 3.9 MB | 1.6 MB |
+| First page ready to show after scanning | about 4.4 s, after saving | 0.1 s |
+| Reading and preparing six new pages | 2.8 s | 3.4 s |
+
+Preparing a new scan takes about 0.1 s longer per page, because the text is now read at full resolution for the searchable layer. Automatic saving (1.6 s for these pages) no longer delays the result. The test pages contain color noise, so the 1 MB goal is out of reach; ordinary documents come closer.
 
 ## [2.0.1] - 2026-10-31
 
