@@ -9,10 +9,6 @@ import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.TextRecognizer
-import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
@@ -907,6 +903,8 @@ private fun Char.isUnsafeUriDisplayCharacter(): Boolean =
             else -> false
         }
 
+internal fun isValidUnicode(value: String): Boolean = strictUtf8Bytes(value) != null
+
 private fun strictUtf8Bytes(value: String): ByteArray? =
     try {
         val encoded =
@@ -938,70 +936,19 @@ internal suspend fun <T> withDocumentActionOwner(operation: suspend () -> T): T 
         operation()
     }
 
-internal class DocumentActionProcessor(private val context: Context) {
+internal class DocumentActionProcessor(
+    private val context: Context,
+    private val pageTextRecognizer: PageTextRecognizer = PageTextRecognizer(),
+) {
     suspend fun extractOcr(
         pages: List<File>,
         script: OcrScript = OcrScript.Auto,
-    ): DocumentOcrSnapshot = withDocumentActionOwner {
-        require(pages.size in 1..MAX_SCAN_PAGES) { "OCR page count is invalid" }
+    ): DocumentOcrSnapshot {
         val appLanguageTag = context.resources.configuration.locales.get(0)?.toLanguageTag()
-        val recognizer = textRecognizer(resolveOcrScript(script, appLanguageTag))
-        try {
-            val pageTexts = ArrayList<String>(pages.size)
-            val elements = ArrayList<OcrElement>()
-            var textCharacters = 0
-            var elementCharacters = 0
-            var truncated = false
-            for ((index, page) in pages.withIndex()) {
-                currentCoroutineContext().ensureActive()
-                withInputImage(page) { image ->
-                    val result = recognizer.process(image).awaitResult()
-                    if (strictUtf8Bytes(result.text) == null) throw IOException("OCR text is invalid")
-                    val pageText =
-                        boundedTextPrefix(result.text, MAX_DOCUMENT_TEXT_CHARACTERS - textCharacters)
-                    pageTexts += pageText
-                    textCharacters += pageText.length
-                    if (pageText.length != result.text.length) truncated = true
-                    val pageAspectRatio = image.width.toFloat() / image.height
-                    for (block in result.textBlocks) {
-                        for (line in block.lines) {
-                            for (element in line.elements) {
-                                val value = element.text
-                                if (value.isBlank() || strictUtf8Bytes(value) == null) continue
-                                if (value.length > MAX_DOCUMENT_TEXT_CHARACTERS - elementCharacters) {
-                                    truncated = true
-                                    continue
-                                }
-                                val box = element.boundingBox ?: continue
-                                val bounds =
-                                    normalizedRect(
-                                        box.left,
-                                        box.top,
-                                        box.right,
-                                        box.bottom,
-                                        image.width,
-                                        image.height,
-                                    ) ?: continue
-                                elements += OcrElement(index, value, bounds, pageAspectRatio)
-                                elementCharacters += value.length
-                            }
-                        }
-                    }
-                }
-            }
-            DocumentOcrSnapshot(pageTexts, elements, truncated)
-        } finally {
-            recognizer.close()
-        }
+        return documentOcrSnapshot(
+            pageTextRecognizer.recognize(pages, resolveOcrScript(script, appLanguageTag)),
+        )
     }
-
-    private fun textRecognizer(script: OcrScript): TextRecognizer =
-        when (script) {
-            OcrScript.Auto -> error("OCR script must be resolved")
-            OcrScript.Latin -> TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-            OcrScript.Chinese ->
-                TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
-        }
 
     suspend fun detectCodes(page: File): DocumentActionOutput.Codes = withDocumentActionOwner {
         val scanner = BarcodeScanning.getClient()
@@ -1048,29 +995,29 @@ internal class DocumentActionProcessor(private val context: Context) {
             bitmap.recycle()
         }
     }
+}
 
-    private fun decodeDocumentActionBitmap(file: File): Bitmap {
-        val page = validatedDocumentActionPage(file)
-        val dimensions = readJpegDimensions(page)
-        val bitmap =
-            BitmapFactory.decodeFile(
-                page.path,
-                BitmapFactory.Options().apply {
-                    inSampleSize = documentActionSampleSize(dimensions.width, dimensions.height)
-                    inPreferredConfig = Bitmap.Config.ARGB_8888
-                    inScaled = false
-                },
-            ) ?: throw IOException("Scan page could not be decoded")
-        if (
-            bitmap.width.toLong() * bitmap.height > MAX_IMAGE_EXPORT_PIXELS ||
-            bitmap.width > MAX_IMAGE_EXPORT_DIMENSION ||
-            bitmap.height > MAX_IMAGE_EXPORT_DIMENSION
-        ) {
-            bitmap.recycle()
-            throw IOException("Scan page exceeds the analysis bound")
-        }
-        return bitmap
+internal fun decodeDocumentActionBitmap(file: File): Bitmap {
+    val page = validatedDocumentActionPage(file)
+    val dimensions = readJpegDimensions(page)
+    val bitmap =
+        BitmapFactory.decodeFile(
+            page.path,
+            BitmapFactory.Options().apply {
+                inSampleSize = documentActionSampleSize(dimensions.width, dimensions.height)
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+                inScaled = false
+            },
+        ) ?: throw IOException("Scan page could not be decoded")
+    if (
+        bitmap.width.toLong() * bitmap.height > MAX_IMAGE_EXPORT_PIXELS ||
+        bitmap.width > MAX_IMAGE_EXPORT_DIMENSION ||
+        bitmap.height > MAX_IMAGE_EXPORT_DIMENSION
+    ) {
+        bitmap.recycle()
+        throw IOException("Scan page exceeds the analysis bound")
     }
+    return bitmap
 }
 
 internal fun validDocumentActionSourceDimensions(width: Int, height: Int): Boolean =
@@ -1104,7 +1051,7 @@ internal fun validatedDocumentActionPage(file: File): File {
     return page
 }
 
-private fun boundedTextPrefix(value: String, maxCharacters: Int): String {
+internal fun boundedTextPrefix(value: String, maxCharacters: Int): String {
     if (value.length <= maxCharacters) return value
     if (maxCharacters == 0) return ""
     val end =

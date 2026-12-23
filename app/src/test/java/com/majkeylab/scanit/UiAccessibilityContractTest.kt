@@ -80,6 +80,7 @@ class UiAccessibilityContractTest {
             "deleteImagesAfterShare = settings.deleteImagesAfterShare",
             "pdfTreeUri = settings.pdfTreeUri",
             "pdfSizeTargetWire = settings.pdfSizeTarget.wireValue",
+            "searchablePdf = settings.searchablePdf",
             "ocrScriptWire = settings.ocrScript.wireValue",
             "readAloudLanguageWire = settings.readAloudLanguage.wireValue",
         ).forEach { assignment -> assertTrue(settings.contains(assignment)) }

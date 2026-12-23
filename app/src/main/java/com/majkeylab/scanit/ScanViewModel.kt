@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.annotation.MainThread
+import androidx.core.net.toFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -23,8 +24,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -54,6 +57,7 @@ internal const val VISUAL_MARK_SCAN_SOURCE_KEY = "visual_mark_scan_source"
 internal const val VISUAL_MARK_SCAN_LAUNCHED_KEY = "visual_mark_scan_launched"
 private const val DOCUMENT_TEXT_EXPORT_FILE_NAME = ".pending-text-export"
 private const val RESULT_PREVIEW_SIZE = 1024
+internal const val MAX_RESULT_PREVIEW_SIZE = 4096
 private const val PAGE_THUMBNAIL_SIZE = 256
 internal const val PDF_TREE_FLAGS =
     Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -853,9 +857,9 @@ internal class ScanViewModel(
     private val savedRoute = savedStateHandle.get<String>(ROUTE_KEY)
     private val savedCacheId = savedStateHandle.get<String>(ROUTE_CACHE_ID_KEY)
     private val restoredSafeShareActive = savedStateHandle.remove<Boolean>(SAFE_SHARE_ACTIVE_KEY) == true
-    private val storage = ScanStorage(application)
-    private val documentOrientationProcessor = DocumentOrientationProcessor()
-    private val documentActionProcessor = DocumentActionProcessor(application)
+    private val storage = ScanStorage(application, recognizeWords = ::recognizeWords)
+    private val pageTextRecognizer = PageTextRecognizer()
+    private val documentActionProcessor = DocumentActionProcessor(application, pageTextRecognizer)
     private val safeShareAnalyzer = SafeShareAnalyzer(application)
     private val markTemplateStore = MarkTemplateStore(application)
     private val annotationDraftStore = AnnotationDraftStore(File(application.filesDir.canonicalFile, "document-editor"))
@@ -1744,13 +1748,17 @@ internal class ScanViewModel(
                                             pageUris = pageUris,
                                             appearanceSettings = googleScannerAppearanceSettings(),
                                             pdfSizeTarget = settings.pdfSizeTarget,
-                                            detectOrientations = documentOrientationProcessor::detect,
+                                            detectOrientations = ::detectPageOrientations,
                                         ) else withImportedDocumentPages(
                                             getApplication(), pageUris, importAction,
                                         ) { importedPages ->
-                                            storage.cacheScan(
-                                                importedPages, googleScannerAppearanceSettings(),
+                                            showProcessingPreview(importedPages.first().toFile())
+                                            storage.cacheStagedScan(
+                                                importedPages.map(Uri::toFile), googleScannerAppearanceSettings(),
                                                 settings.pdfSizeTarget,
+                                                // Opened files get their text when an edited copy is saved.
+                                                recognizeText =
+                                                    importAction == DocumentImportAction.ImagesToPdf,
                                                 isCancelled = { !operation.isActive },
                                             )
                                         }
@@ -1831,16 +1839,19 @@ internal class ScanViewModel(
                                     ?: throw IOException(
                                         "Cached scan output metadata is unavailable",
                                     )
-                            val saved =
-                                saveAutomaticReviewOutputs(
+                            val target = automaticOutputTarget(prepared.settings)
+                            val entryId = opened.cached.entryId
+                            if (target != null && entryId != null) {
+                                settingsStore.rememberAutomaticSave(
+                                    PendingAutomaticSave(opened.cached.baseName, entryId, target),
+                                )
+                            }
+                            ScreenState.Result(
+                                scan =
                                     opened.copy(
                                         warnings =
                                             (baseWarnings + opened.warnings).distinct(),
                                     ),
-                                    prepared.settings,
-                                )
-                            ScreenState.Result(
-                                scan = saved,
                                 thumbnail = prepared.thumbnail,
                             )
                         }
@@ -1849,7 +1860,13 @@ internal class ScanViewModel(
                         if (routeMutationGate.isCurrent(generation)) {
                             try {
                                 publishResult(result)
-                                if (importAction == DocumentImportAction.Open) openDocumentEditor()
+                                if (importAction == DocumentImportAction.Open) {
+                                    openDocumentEditor()
+                                } else {
+                                    // The document is already safe in the cache, so show it before exporting.
+                                    automaticOutputTarget(prepared.settings)
+                                        ?.let { saveOutputs(it, prepared.settings) }
+                                }
                             } finally {
                                 if ((mutableState.value as? ScreenState.Result)?.thumbnail === pendingThumbnail) {
                                     pendingThumbnail = null
@@ -1912,6 +1929,50 @@ internal class ScanViewModel(
                 }
             }
         return true
+    }
+
+    private suspend fun detectPageOrientations(pages: List<File>): List<ImageExifOrientation> {
+        showProcessingPreview(pages.first())
+        return pageTextRecognizer.recognizeAvailable(
+            pages,
+            currentResolvedOcrScript(),
+            onPageStarted = { reportPageProgress(it, pages.size) },
+        ).map { it?.orientation ?: ImageExifOrientation.Normal }
+    }
+
+    /** Runs on a worker thread. The preview is optional, so a page that cannot be decoded is ignored. */
+    private fun showProcessingPreview(page: File) {
+        val preview = storage.loadThumbnail(page, RESULT_PREVIEW_SIZE) ?: return
+        mutableState.update { state ->
+            if (state is ScreenState.Processing) state.copy(preview = preview) else state
+        }
+    }
+
+    /** Called by [storage] on its own worker thread. Pages already read for orientation are remembered. */
+    private fun recognizeWords(
+        pages: List<File>,
+        isCancelled: () -> Boolean,
+    ): List<List<OcrElement>> {
+        if (!currentSettings().searchablePdf) return emptyList()
+        return runBlocking {
+            pageTextRecognizer.recognizeAvailable(
+                pages,
+                currentResolvedOcrScript(),
+                isCancelled,
+                onPageStarted = { reportPageProgress(it, pages.size) },
+            )
+        }.map { it?.elements.orEmpty() }
+    }
+
+    private fun reportPageProgress(pageIndex: Int, pageCount: Int) {
+        if (pageCount < 2) return
+        mutableState.update { state ->
+            if (state is ScreenState.Processing) {
+                state.copy(pageProgress = pageIndex + 1 to pageCount)
+            } else {
+                state
+            }
+        }
     }
 
     fun showRecent() {
@@ -2001,7 +2062,7 @@ internal class ScanViewModel(
         maxSize: Int,
     ): Bitmap? =
         withPreviewHandoff(
-            load = { storage.loadThumbnail(page, maxSize.coerceIn(320, 2048)) },
+            load = { storage.loadThumbnail(page, maxSize.coerceIn(320, MAX_RESULT_PREVIEW_SIZE)) },
             recycle = Bitmap::recycle,
         )
 
@@ -3844,9 +3905,13 @@ internal class ScanViewModel(
 
     fun saveCurrentOutputs(target: SaveNowTarget) {
         val current = mutableState.value as? ScreenState.Result ?: return
+        if (target in saveNowTargets(current.scan)) saveOutputs(target, currentSettings())
+    }
+
+    private fun saveOutputs(target: SaveNowTarget, settings: AppSettings) {
+        val current = mutableState.value as? ScreenState.Result ?: return
         if (current.resultActionsBlocked) return
         val entryId = current.scan.cached.entryId ?: return
-        if (target !in saveNowTargets(current.scan)) return
         val action = resultSaveGate.begin(current.scan.cached.baseName, entryId) ?: return
         clearOcrSnapshot(OcrSnapshotInvalidation.ResultMutation)
         mutableState.value = current.copy(outputSaveInProgress = true)
@@ -3855,7 +3920,8 @@ internal class ScanViewModel(
                 try {
                     val result =
                         withContext(Dispatchers.IO) {
-                            saveCurrentOutputs(current.scan, target)
+                            saveCurrentOutputs(current.scan, target, settings)
+                                .also { settingsStore.forgetAutomaticSave(current.scan.cached.baseName) }
                         }
                     val latest = mutableState.value as? ScreenState.Result ?: return@launch
                     val latestEntryId = latest.scan.cached.entryId ?: return@launch
@@ -3903,6 +3969,44 @@ internal class ScanViewModel(
                     resultSaveGate.complete(action)
                 }
             }
+    }
+
+    /** Finishes an automatic save that stopped because the app was closed right after a scan. */
+    private fun resumeAutomaticSave() {
+        viewModelScope.launch {
+            val pending =
+                withContext(Dispatchers.IO) { settingsStore.pendingAutomaticSave() } ?: return@launch
+            val shown = (mutableState.value as? ScreenState.Result)?.scan
+            if (
+                shown?.cached?.baseName == pending.cacheId &&
+                    shown.cached.entryId == pending.entryId
+            ) {
+                unfinishedAutomaticSave(shown, pending.target)
+                    ?.let { saveOutputs(it, currentSettings()) }
+                    ?: withContext(Dispatchers.IO) {
+                        settingsStore.forgetAutomaticSave(pending.cacheId)
+                    }
+                return@launch
+            }
+            withContext(Dispatchers.IO) {
+                try {
+                    val scan =
+                        storage.openSavedScan(pending.cacheId)
+                            ?.takeIf { it.cached.entryId == pending.entryId }
+                    val target = scan?.let { unfinishedAutomaticSave(it, pending.target) }
+                    // Nobody sees this save fail, so keep the record and try again on the next start.
+                    if (target == null || saveCurrentOutputs(scan, target).warnings.isEmpty()) {
+                        settingsStore.forgetAutomaticSave(pending.cacheId)
+                    }
+                } catch (_: IOException) {
+                    // The scan stays in Recent, where it can also be saved by hand.
+                }
+            }
+            refreshRecentCache(
+                protectedCacheId =
+                    (mutableState.value as? ScreenState.Result)?.scan?.cached?.baseName,
+            )
+        }
     }
 
     fun navigateBack() {
@@ -3979,6 +4083,7 @@ internal class ScanViewModel(
                     val result =
                         try {
                             withContext(Dispatchers.IO) {
+                                settingsStore.forgetAutomaticSave(request.cacheId)
                                 val result =
                                     if (request.target == RecentDeleteTarget.RemoveFromRecent) {
                                         if (storage.removeRecentPreview(request)) {
@@ -4207,6 +4312,7 @@ internal class ScanViewModel(
                                 }
                             }
                         }
+                        resumeAutomaticSave()
                     }
                 }
             }
@@ -4941,54 +5047,6 @@ internal class ScanViewModel(
                         ),
             )
         return (refreshed ?: scan).copy(warnings = warnings)
-    }
-
-    private suspend fun saveAutomaticInitialOutputs(
-        cached: CachedScan,
-        settings: AppSettings,
-    ): List<UiMessage> {
-        val warnings = mutableListOf<UiMessage>()
-        if (settings.saveImages) {
-            try {
-                storage.saveImages(cached, settings.albumName)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (failure: ImageSaveFailure) {
-                warnings += imageSaveFailureMessages(failure)
-            } catch (_: Exception) {
-                warnings += UiMessage(R.string.images_save_failed)
-            }
-        }
-        currentCoroutineContext().ensureActive()
-        if (settings.savePdf) {
-            try {
-                storage.savePdf(
-                    cached,
-                    settings.albumName,
-                    pdfTreeUri = settings.pdfTreeUri,
-                ).warning?.let(warnings::add)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (failure: PdfSaveFailure) {
-                warnings += pdfSaveFailureMessages(failure)
-            } catch (_: Exception) {
-                warnings += UiMessage(R.string.pdf_save_failed)
-            }
-        }
-        return warnings.distinct()
-    }
-
-    private suspend fun saveAutomaticReviewOutputs(
-        scan: SavedScan,
-        settings: AppSettings,
-    ): SavedScan {
-        val outputWarnings = saveAutomaticInitialOutputs(scan.cached, settings)
-        val refreshed =
-            storage.openSavedScan(scan.cached.baseName)
-                ?: throw IOException("Reviewed scan output metadata is unavailable")
-        return refreshed.copy(
-            warnings = (scan.warnings + outputWarnings + refreshed.warnings).distinct(),
-        )
     }
 
     private suspend fun readActiveResultCheckpoint(generation: Long): CheckpointReadResult =

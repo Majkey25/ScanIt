@@ -48,7 +48,7 @@ class StorageDeviceTest {
                     ) { pages ->
                         assertEquals(4, pages.distinct().size)
                         val orientationStarted = SystemClock.elapsedRealtime()
-                        DocumentOrientationProcessor().detect(pages).also {
+                        detectOrientations(pages).also {
                             orientationMillis = SystemClock.elapsedRealtime() - orientationStarted
                         }
                     }
@@ -68,6 +68,48 @@ class StorageDeviceTest {
                 putString("stream", "four12mp totalMs=${SystemClock.elapsedRealtime() - started} orientationMs=$orientationMillis\n")
             })
         }
+
+    @Test
+    fun searchablePdfHoldsPageWordsAndRedactedCopiesDropCoveredOnes() {
+        val recognizer = PageTextRecognizer()
+        val recognize = { pages: List<File>, _: () -> Boolean ->
+            runBlocking { recognizer.recognizeAvailable(pages, OcrScript.Latin) }
+                .map { it?.elements.orEmpty() }
+        }
+        withScan(
+            lines = listOf("PUBLIC HEADING", "SECRET 98765"),
+            recognizeWords = recognize,
+        ) { storage, cached ->
+            val words = pdfWords(cached.pdf)
+            assertTrue("Words: $words", words.containsAll(listOf("PUBLIC", "HEADING", "SECRET", "98765")))
+
+            val protected =
+                storage.createRedactedVariant(
+                    cached,
+                    // The second line of the fixture.
+                    regionsByPage = mapOf(0 to listOf(NormalizedRect(0f, 0.17f, 1f, 0.26f))),
+                    isCancelled = { false },
+                ).cached
+            val remaining = pdfWords(protected.pdf)
+            assertTrue("Words: $remaining", remaining.containsAll(listOf("PUBLIC", "HEADING")))
+            assertTrue("Words: $remaining", remaining.none { it.contains("SECRET") || it.contains("98765") })
+        }
+    }
+
+    private fun pdfWords(pdf: File): List<String> {
+        val bytes = pdf.readBytes()
+        val source = bytes.toString(Charsets.ISO_8859_1)
+        return Regex("<< /Filter /FlateDecode /Length \\d+ 0 R >>\nstream\n").findAll(source)
+            .flatMap { match ->
+                val start = match.range.last + 1
+                val content =
+                    java.util.zip.InflaterInputStream(bytes.inputStream(start, bytes.size - start))
+                        .readBytes().toString(Charsets.US_ASCII)
+                Regex("<([0-9A-F]+)> Tj").findAll(content).map { text ->
+                    text.groupValues[1].chunked(4).map { it.toInt(16).toChar() }.joinToString("").trim()
+                }
+            }.toList()
+    }
 
     @Test
     fun orientationAndCacheUseOneBoundedPrivateSnapshot() = withScan { storage, first ->
@@ -449,6 +491,7 @@ class StorageDeviceTest {
         pageCount: Int = 1,
         dimensions: JpegDimensions = JpegDimensions(1200, 1600),
         clock: Clock = Clock.systemDefaultZone(),
+        recognizeWords: (List<File>, () -> Boolean) -> List<List<OcrElement>> = { _, _ -> emptyList() },
         test: (ScanStorage, CachedScan) -> Unit,
     ) {
         require(lines.size in 1..8 && lines.all { it.isNotBlank() && it.length <= 64 }) {
@@ -462,7 +505,7 @@ class StorageDeviceTest {
         val context = object : ContextWrapper(base) {
             override fun getCacheDir(): File = root
         }
-        val storage = ScanStorage(context, clock)
+        val storage = ScanStorage(context, clock, recognizeWords)
         var cached: CachedScan? = null
         try {
             val source = File(root, "fixture.jpg")
@@ -521,3 +564,7 @@ class StorageDeviceTest {
         }
     }
 }
+
+internal suspend fun detectOrientations(pages: List<File>): List<ImageExifOrientation> =
+    PageTextRecognizer().recognizeAvailable(pages, OcrScript.Latin)
+        .map { it?.orientation ?: ImageExifOrientation.Normal }

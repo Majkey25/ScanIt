@@ -174,14 +174,16 @@ class StorageReliabilityTest {
                 listOf(JpegDimensions(3060, 4080)),
                 PdfSizeTarget.Kb200,
                 isCancelled = { false },
-                renderSampledPage = { _, destination, sample ->
+                renderSampledPage = { _, destination, profile ->
+                    val sample = profile.sampleMultiplier
                     samples += sample
-                    destination.writeBytes(byteArrayOf(0xff.toByte(), 0xd8.toByte(),
-                        0x41, 0xff.toByte(), 0xd9.toByte()))
+                    destination.writeBytes(byteArrayOf(0xff.toByte(), 0xd8.toByte()) +
+                        ByteArray(if (sample == 1) 220_000 else 1) { 0x41 } +
+                        byteArrayOf(0xff.toByte(), 0xd9.toByte()))
                     RenderedJpeg(3060 / sample, 4080 / sample, sample, destination.length())
                 },
             )
-            assertEquals(listOf(2), samples)
+            assertEquals(listOf(1, 1, 2), samples)
             assertEquals(2, result.sampleMultiplier)
             assertTrue(result.targetMet)
         } finally {

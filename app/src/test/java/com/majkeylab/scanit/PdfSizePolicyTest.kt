@@ -130,6 +130,7 @@ class PdfSizePolicyTest {
     @Test
     fun bitonalCandidateRequiresFullStrengthBlackWhiteAppearance() {
         assertTrue(isBitonalPdfEligible(ScanAppearance(ScanColorMode.BlackWhite, 100, 50)))
+        assertTrue(isBitonalPdfEligible(ScanAppearance(ScanColorMode.Whiteboard, 100, 50)))
         assertFalse(isBitonalPdfEligible(ScanAppearance(ScanColorMode.BlackWhite, 99, 50)))
         assertFalse(isBitonalPdfEligible(ScanAppearance(ScanColorMode.Grayscale, 100, 50)))
     }

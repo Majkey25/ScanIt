@@ -16,7 +16,9 @@ import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -24,6 +26,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -257,6 +260,61 @@ class DocumentEditorViewModelDeviceTest {
         }
     }
 
+    @Test(timeout = 60_000)
+    fun newScanIsShownBeforeItsAutomaticSaveFinishes() = runBlocking {
+        withFixture { fixture ->
+            val viewModel = fixture.restore(fixture.first)
+            withContext(Dispatchers.Main) {
+                viewModel.saveSettings(viewModel.currentSettings().copy(savePdf = true)) { assertTrue(it) }
+            }
+            withTimeout(10_000) { viewModel.settings.first { it.savePdf } }
+            val states = mutableListOf<ScreenState>()
+            val observer = launch(Dispatchers.Main.immediate) { viewModel.state.collect(states::add) }
+            withContext(Dispatchers.Main) {
+                assertTrue(viewModel.processScan(listOf(Uri.fromFile(fixture.first.pages[1]))))
+            }
+            val saved = withTimeout(40_000) {
+                viewModel.state.first {
+                    it is ScreenState.Result && it.scan.cached.baseName != fixture.first.baseName &&
+                        it.scan.savedPdf != null && !it.outputSaveInProgress
+                } as ScreenState.Result
+            }
+            observer.cancel()
+            try {
+                assertTrue(
+                    "The document must be visible while it is still being saved",
+                    states.any { it is ScreenState.Result && it.outputSaveInProgress && it.scan.savedPdf == null },
+                )
+                assertTrue(states.any { it is ScreenState.Processing && it.preview != null })
+                assertNull(fixture.settings.pendingAutomaticSave())
+            } finally {
+                fixture.deleteSavedPdf(saved.scan.cached)
+            }
+        }
+    }
+
+    @Test(timeout = 60_000)
+    fun automaticSaveInterruptedByProcessDeathFinishesOnTheNextStart() = runBlocking {
+        withFixture { fixture ->
+            for (shown in listOf(fixture.second, fixture.first)) {
+                val target = fixture.first
+                fixture.settings.rememberAutomaticSave(
+                    PendingAutomaticSave(target.baseName, checkNotNull(target.entryId), SaveNowTarget.Pdf),
+                )
+                fixture.restore(shown)
+                try {
+                    withTimeout(20_000) {
+                        while (fixture.settings.pendingAutomaticSave() != null) delay(50)
+                    }
+                    val saved = withContext(Dispatchers.IO) { fixture.storage.openSavedScan(target.baseName) }
+                    assertNotNull("Shown: ${shown.baseName}", saved?.savedPdf)
+                } finally {
+                    fixture.deleteSavedPdf(target)
+                }
+            }
+        }
+    }
+
     private fun draft(cached: CachedScan, pageIndex: Int = 0) = AnnotationDraft(
         MarkEditorSource(cached.baseName, checkNotNull(cached.entryId), pageIndex),
         listOf(
@@ -340,6 +398,16 @@ class DocumentEditorViewModelDeviceTest {
             assertTrue("Expected a restored Result, got $state", state is ScreenState.Result)
             withContext(Dispatchers.Main) { }
             return viewModel
+        }
+
+        suspend fun deleteSavedPdf(cached: CachedScan) {
+            clear()
+            withContext(Dispatchers.IO) {
+                storage.deleteDurableOutputs(
+                    OutputDeleteRequest(cached.baseName, cached.entryId, RecentDeleteTarget.Pdf),
+                    deleteRecentCache = false,
+                )
+            }
         }
 
         suspend fun readDraft(): AnnotationDraft? = withContext(Dispatchers.IO) { drafts.load() }

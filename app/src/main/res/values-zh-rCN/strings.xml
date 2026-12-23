@@ -6,7 +6,7 @@
     <string name="open_file">打开文件</string>
     <string name="pdf_to_images">PDF 转图片</string>
     <string name="images_to_pdf">图片转 PDF</string>
-    <string name="document_import_hint">原始文件保持不变。导入的 PDF 会转换为扫描页面图片，不保留可选文本和链接。打开文件不会自动保存；转换操作仅保存所选格式。</string>
+    <string name="document_import_hint">原始文件保持不变。导入的 PDF 会转换为页面图片，不保留链接、表单字段和可选中的文本。保存编辑后的副本时会重新加入识别出的文字。打开文件不会自动保存；转换操作仅保存所选格式。</string>
     <string name="opening_file">正在打开文件…</string>
     <string name="file_import_failed">无法打开此文件。请选择有效的 PDF 或图片。</string>
     <string name="file_import_password">此 PDF 受密码保护。请打开未加密的副本。</string>
@@ -165,6 +165,8 @@
     <string name="pdf_size_custom_hint">可使用 1–500,000 KB 或 1–500 MB。</string>
     <string name="save">保存</string>
     <string name="pdf_size_hint">大小限制基于实际生成且可读取的版本。如果无法达到限制，SeliaScan 会保留最小的可读取 PDF 并显示实际大小。</string>
+    <string name="searchable_pdf">可搜索的 PDF</string>
+    <string name="searchable_pdf_hint">将识别出的文字加入 PDF，方便搜索和复制。文字识别在本设备上完成。</string>
     <string name="choose_language">选择语言</string>
     <string name="language_system">跟随系统</string>
     <string name="language_english">English</string>

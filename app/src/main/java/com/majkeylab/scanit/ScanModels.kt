@@ -520,6 +520,7 @@ internal data class AppSettings(
     val deleteImagesAfterShare: Boolean = false,
     val appearance: ScanAppearanceSettings = ScanAppearanceSettings(),
     val pdfSizeTarget: PdfSizeTarget = PdfSizeTarget.Original,
+    val searchablePdf: Boolean = true,
     val ocrScript: OcrScript = OcrScript.Auto,
     val readAloudLanguage: ReadAloudLanguage = ReadAloudLanguage.Auto,
     val appAppearance: AppAppearanceSettings = AppAppearanceSettings(),
@@ -1559,6 +1560,19 @@ private fun missingSaveNowTargets(
         else -> emptyList()
     }
 
+/** What an interrupted automatic save still owes. Files the user has deleted since are not made again. */
+internal fun unfinishedAutomaticSave(scan: SavedScan, target: SaveNowTarget): SaveNowTarget? {
+    val pdf = target != SaveNowTarget.Images && scan.savedPdf == null && !scan.savedPdfDeleted
+    val images =
+        target != SaveNowTarget.Pdf && scan.galleryPages.isEmpty() && !scan.savedImagesDeleted
+    return when {
+        pdf && images -> SaveNowTarget.Both
+        pdf -> SaveNowTarget.Pdf
+        images -> SaveNowTarget.Images
+        else -> null
+    }
+}
+
 internal fun mergeSaveNowWarnings(
     existing: List<UiMessage>,
     successful: Set<SavedOutputKind>,
@@ -1736,6 +1750,10 @@ internal sealed interface ScreenState {
     data class Processing(
         val message: UiMessage,
         val canNavigateBack: Boolean,
+        /** Page being read and the page count, when a longer document is prepared. */
+        val pageProgress: Pair<Int, Int>? = null,
+        /** First page of the document, shown while the rest is prepared. */
+        val preview: Bitmap? = null,
     ) : ScreenState
 
     data class Result(

@@ -26,6 +26,7 @@ private const val KEY_APPEARANCE_BLACK_WHITE_INTENSITY = "appearance_black_white
 private const val KEY_APPEARANCE_WHITEBOARD_INTENSITY = "appearance_whiteboard_intensity"
 private const val KEY_APPEARANCE_SHADOWS = "appearance_shadows"
 private const val KEY_PDF_SIZE_TARGET = "pdf_size_target"
+private const val KEY_SEARCHABLE_PDF = "searchable_pdf"
 private const val KEY_OCR_SCRIPT = "ocr_script"
 private const val KEY_READ_ALOUD_LANGUAGE = "read_aloud_language"
 private const val KEY_APP_APPEARANCE = "app_appearance"
@@ -33,6 +34,7 @@ private const val KEY_PDF_TREE_URI = "pdf_tree_uri"
 private const val KEY_PENDING_PDF_TREE_URI = "pending_pdf_tree_uri"
 private const val KEY_ACTIVE_RESULT_CHECKPOINT = "active_result_checkpoint"
 private const val KEY_PENDING_SHARE_CLEANUP = "pending_share_cleanup"
+private const val KEY_PENDING_AUTOMATIC_SAVE = "pending_automatic_save"
 private const val ACTIVE_RESULT_CHECKPOINT_V1_PREFIX = "1:"
 private const val ACTIVE_RESULT_CHECKPOINT_V2_PREFIX = "2:"
 private const val ACTIVE_RESULT_CHECKPOINT_V3_PREFIX = "3:"
@@ -63,6 +65,13 @@ internal enum class AuthorityMutationResult {
 
 internal fun settingsSaveApplied(result: AuthorityMutationResult): Boolean =
     result == AuthorityMutationResult.Applied
+
+/** An automatic save that must still happen if the app is closed after its result is shown. */
+internal data class PendingAutomaticSave(
+    val cacheId: String,
+    val entryId: String,
+    val target: SaveNowTarget,
+)
 
 internal data class ActiveResultCheckpoint(
     val cacheId: String,
@@ -296,6 +305,9 @@ internal class SettingsStore(
                         preferences.getString(KEY_PDF_SIZE_TARGET, null)
                     },
                 ),
+            searchablePdf = readPreferenceOrDefault(defaults.searchablePdf) {
+                preferences.getBoolean(KEY_SEARCHABLE_PDF, defaults.searchablePdf)
+            },
             ocrScript =
                 ocrScriptForWireValue(
                     readPreferenceOrDefault<String?>(null) {
@@ -589,6 +601,28 @@ internal class SettingsStore(
         if (!stored || !verified) throw IOException("Pending share cleanup could not be stored")
     }
 
+    /** Best effort. The save itself follows right away, so a failed write must not stop it. */
+    internal fun rememberAutomaticSave(pending: PendingAutomaticSave) {
+        val value = "${pending.target.name}:${pending.entryId}:${pending.cacheId}"
+        preferences.edit().putString(KEY_PENDING_AUTOMATIC_SAVE, value).commit()
+    }
+
+    internal fun pendingAutomaticSave(): PendingAutomaticSave? {
+        val (target, entryId, cacheId) =
+            readPreferenceOrDefault<String?>(null) {
+                preferences.getString(KEY_PENDING_AUTOMATIC_SAVE, null)
+            }?.split(':', limit = 3)?.takeIf { it.size == 3 } ?: return null
+        if (!isSafeActiveResultCacheId(cacheId)) return null
+        return SaveNowTarget.entries.firstOrNull { it.name == target }
+            ?.let { PendingAutomaticSave(cacheId, entryId, it) }
+    }
+
+    internal fun forgetAutomaticSave(cacheId: String) {
+        if (pendingAutomaticSave()?.cacheId == cacheId) {
+            preferences.edit().remove(KEY_PENDING_AUTOMATIC_SAVE).commit()
+        }
+    }
+
     internal fun currentPdfTreeUri(): String? =
         withStorageTransaction {
             readPreferenceOrDefault<String?>(null) {
@@ -612,6 +646,7 @@ private fun SharedPreferences.Editor.putSettings(
         .putBoolean(KEY_DELETE_IMAGES_AFTER_SHARE, settings.deleteImagesAfterShare)
         .putAppearance(settings.appearance)
         .putString(KEY_PDF_SIZE_TARGET, settings.pdfSizeTarget.wireValue)
+        .putBoolean(KEY_SEARCHABLE_PDF, settings.searchablePdf)
         .putString(KEY_OCR_SCRIPT, settings.ocrScript.wireValue)
         .putString(KEY_READ_ALOUD_LANGUAGE, settings.readAloudLanguage.wireValue)
         .putString(KEY_APP_APPEARANCE, encodeAppAppearance(settings.appAppearance))

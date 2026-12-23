@@ -6,7 +6,7 @@
     <string name="open_file">Otevřít soubor</string>
     <string name="pdf_to_images">PDF na obrázky</string>
     <string name="images_to_pdf">Obrázky do PDF</string>
-    <string name="document_import_hint">Původní soubory se nemění. Importovaná PDF se převedou na obrázky stránek bez označitelného textu a odkazů. Otevření souboru ho automaticky neuloží; převody ukládají pouze zvolený formát.</string>
+    <string name="document_import_hint">Původní soubory se nemění. Importovaná PDF se převedou na obrázky stránek bez odkazů, formulářových polí a označitelného textu. Uložením upravené kopie se do ní rozpoznaný text znovu přidá. Otevření souboru ho automaticky neuloží; převody ukládají pouze zvolený formát.</string>
     <string name="opening_file">Otevírání souboru…</string>
     <string name="file_import_failed">Soubor se nepodařilo otevřít. Vyberte platné PDF nebo obrázek.</string>
     <string name="file_import_password">Toto PDF je chráněné heslem. Otevřete kopii bez ochrany.</string>
@@ -168,6 +168,8 @@
     <string name="pdf_size_custom_hint">Použijte 1–500 000 KB nebo 1–500 MB.</string>
     <string name="save">Uložit</string>
     <string name="pdf_size_hint">Limit se vyhodnocuje podle skutečně vytvořených čitelných verzí. Pokud jej nelze dodržet, SeliaScan ponechá nejmenší čitelné PDF a zobrazí jeho skutečnou velikost.</string>
+    <string name="searchable_pdf">Vyhledatelné PDF</string>
+    <string name="searchable_pdf_hint">Přidá do PDF rozpoznaný text, který lze vyhledat a zkopírovat. Text se čte přímo v zařízení.</string>
 
     <string name="choose_language">Vybrat jazyk</string>
     <string name="language_system">Podle systému</string>

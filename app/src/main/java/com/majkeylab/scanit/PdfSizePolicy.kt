@@ -3,6 +3,10 @@ package com.majkeylab.scanit
 private const val KILOBYTE = 1_000L
 private const val MEGABYTE = 1_000_000L
 private const val MIN_LEGIBLE_PDF_EDGE = 1_280
+private const val OPTIMISTIC_COMPRESSION = 0.7
+
+/** JPEG quality and its typical size relative to a quality 92 scan of the same dimensions. */
+private val JPEG_QUALITY_STEPS = listOf(null to 1.0, 75 to 0.45, 55 to 0.3)
 internal const val MIN_CUSTOM_PDF_KILOBYTES = 1
 internal const val MAX_CUSTOM_PDF_KILOBYTES = 500_000
 private const val MAX_CUSTOM_PDF_MEGABYTES = MAX_CUSTOM_PDF_KILOBYTES / 1_000
@@ -136,6 +140,38 @@ internal fun pdfSampleMultipliers(
     return multipliers
 }
 
+/** One way to encode the pages. A null quality keeps the page's own JPEG, or the default when resampled. */
+internal data class PdfProfile(
+    val sampleMultiplier: Int,
+    val jpegQuality: Int? = null,
+    val typicalSize: Double = 1.0,
+)
+
+/** Largest first. Quality drops before resolution, because small text needs the pixels more. */
+internal fun pdfProfiles(
+    target: PdfSizeTarget,
+    longestEdges: List<Int>,
+    bitonalEligible: Boolean,
+): List<PdfProfile> {
+    if (target == PdfSizeTarget.Original) return listOf(PdfProfile(1))
+    val multipliers = pdfSampleMultipliers(longestEdges)
+    if (bitonalEligible) return multipliers.map { PdfProfile(it) }
+    return multipliers.flatMap { multiplier ->
+        JPEG_QUALITY_STEPS.map { (quality, typicalSize) ->
+            PdfProfile(multiplier, quality, typicalSize / (multiplier.toDouble() * multiplier))
+        }
+    }
+}
+
+/** Skips steps that would miss the target even if they compressed much better than usual. */
+internal fun pdfProfileIsWorthTrying(
+    profile: PdfProfile,
+    originalBytes: Long?,
+    target: PdfSizeTarget,
+): Boolean =
+    originalBytes == null || target.maxBytes == null ||
+        originalBytes * profile.typicalSize * OPTIMISTIC_COMPRESSION <= target.maxBytes
+
 internal fun legiblePdfSampleMultiplier(
     longestEdge: Int,
     requestedMultiplier: Int,
@@ -166,7 +202,8 @@ internal fun pdfPointsAt300Dpi(pixels: Int): String {
 }
 
 internal fun isBitonalPdfEligible(appearance: ScanAppearance): Boolean =
-    appearance.colorMode == ScanColorMode.BlackWhite &&
+    (appearance.colorMode == ScanColorMode.BlackWhite ||
+        appearance.colorMode == ScanColorMode.Whiteboard) &&
         clampAppearancePercent(appearance.intensity) == 100
 
 internal fun pdfSourceBaseSampleSize(sourceEdge: Int, renderedEdge: Int): Int {

@@ -149,7 +149,7 @@ class OutputChangeOrchestrationLifecycleTest {
                 .readText()
         val editedSave =
             source.substringAfter("private suspend fun saveEditedReviewOutputs(")
-                .substringBefore("private suspend fun saveAutomaticInitialOutputs(")
+                .substringBefore("private suspend fun readActiveResultCheckpoint(")
         val derivedCommit =
             source.substringAfter("private suspend fun completeDerivedCandidate(")
                 .substringBefore("private suspend fun saveEditedReviewOutputs(")
