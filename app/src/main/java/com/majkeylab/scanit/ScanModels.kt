@@ -1560,6 +1560,19 @@ private fun missingSaveNowTargets(
         else -> emptyList()
     }
 
+/** What an interrupted automatic save still owes. Files the user has deleted since are not made again. */
+internal fun unfinishedAutomaticSave(scan: SavedScan, target: SaveNowTarget): SaveNowTarget? {
+    val pdf = target != SaveNowTarget.Images && scan.savedPdf == null && !scan.savedPdfDeleted
+    val images =
+        target != SaveNowTarget.Pdf && scan.galleryPages.isEmpty() && !scan.savedImagesDeleted
+    return when {
+        pdf && images -> SaveNowTarget.Both
+        pdf -> SaveNowTarget.Pdf
+        images -> SaveNowTarget.Images
+        else -> null
+    }
+}
+
 internal fun mergeSaveNowWarnings(
     existing: List<UiMessage>,
     successful: Set<SavedOutputKind>,

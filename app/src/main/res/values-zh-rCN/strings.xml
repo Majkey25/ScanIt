@@ -6,7 +6,7 @@
     <string name="open_file">打开文件</string>
     <string name="pdf_to_images">PDF 转图片</string>
     <string name="images_to_pdf">图片转 PDF</string>
-    <string name="document_import_hint">原始文件保持不变。导入的 PDF 会转换为页面图片，不保留链接、表单字段和可选文本。保存编辑后的副本时会重新加入识别出的文字。打开文件不会自动保存；转换操作仅保存所选格式。</string>
+    <string name="document_import_hint">原始文件保持不变。导入的 PDF 会转换为页面图片，不保留链接、表单字段和可选中的文本。保存编辑后的副本时会重新加入识别出的文字。打开文件不会自动保存；转换操作仅保存所选格式。</string>
     <string name="opening_file">正在打开文件…</string>
     <string name="file_import_failed">无法打开此文件。请选择有效的 PDF 或图片。</string>
     <string name="file_import_password">此 PDF 受密码保护。请打开未加密的副本。</string>

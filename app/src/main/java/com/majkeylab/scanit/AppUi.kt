@@ -468,7 +468,10 @@ private fun PagePreparationScreen(message: String, pageProgress: String?, previe
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth().height(RESULT_PAGE_HEIGHT).padding(horizontal = 16.dp),
+                // The weight lets the page shrink in landscape, so the status below stays visible.
+                modifier =
+                    Modifier.weight(1f, fill = false).fillMaxWidth().height(RESULT_PAGE_HEIGHT)
+                        .padding(horizontal = 16.dp),
             ) {
                 Image(
                     bitmap = preview.asImageBitmap(),

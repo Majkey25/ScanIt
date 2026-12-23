@@ -23,7 +23,7 @@ Six synthetic A4 pages (2480 x 3508 px) on a Huawei YAL-L21 with Android 10, deb
 
 | Step | 2.1.2 | 3.0.0 |
 | --- | --- | --- |
-| Smart cleanup, six pages | 14.6 s | 3.8 s |
+| Smart cleanup, six pages | 14.6 s | 7.2 s, or 3.8 s with Searchable PDF off |
 | Smart cleanup PDF size | 11.5 MB | 0.84 MB |
 | One page, black and white filter | 1.86 s | 0.12 s |
 | PDF with a 1 MB goal | 3.9 MB | 1.6 MB |

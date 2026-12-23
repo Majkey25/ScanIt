@@ -1866,6 +1866,26 @@ class PureLogicTest {
     }
 
     @Test
+    fun resumedAutomaticSaveSkipsFinishedAndUserDeletedFiles() {
+        val unsaved =
+            SavedScan(
+                cached = CachedScan("Scan_1", listOf(File("page.jpg")), File("scan.pdf")),
+                galleryPages = emptyList(),
+                savedPdf = null,
+            )
+
+        assertEquals(SaveNowTarget.Both, unfinishedAutomaticSave(unsaved, SaveNowTarget.Both))
+        assertEquals(SaveNowTarget.Pdf, unfinishedAutomaticSave(unsaved, SaveNowTarget.Pdf))
+        assertEquals(
+            SaveNowTarget.Images,
+            unfinishedAutomaticSave(unsaved.copy(savedPdfDeleted = true), SaveNowTarget.Both),
+        )
+        assertNull(
+            unfinishedAutomaticSave(unsaved.copy(savedImagesDeleted = true), SaveNowTarget.Images),
+        )
+    }
+
+    @Test
     fun settingsSurviveStoreRecreationUsedByAppUpdates() {
         val (preferences, _) = inMemoryPreferences()
         val treeUri = "content://docs/tree/scans"

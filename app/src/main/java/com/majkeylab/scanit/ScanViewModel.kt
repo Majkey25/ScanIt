@@ -3976,20 +3976,31 @@ internal class ScanViewModel(
         viewModelScope.launch {
             val pending =
                 withContext(Dispatchers.IO) { settingsStore.pendingAutomaticSave() } ?: return@launch
-            val shown = (mutableState.value as? ScreenState.Result)?.scan?.cached
-            if (shown?.baseName == pending.cacheId && shown.entryId == pending.entryId) {
-                saveOutputs(pending.target, currentSettings())
+            val shown = (mutableState.value as? ScreenState.Result)?.scan
+            if (
+                shown?.cached?.baseName == pending.cacheId &&
+                    shown.cached.entryId == pending.entryId
+            ) {
+                unfinishedAutomaticSave(shown, pending.target)
+                    ?.let { saveOutputs(it, currentSettings()) }
+                    ?: withContext(Dispatchers.IO) {
+                        settingsStore.forgetAutomaticSave(pending.cacheId)
+                    }
                 return@launch
             }
             withContext(Dispatchers.IO) {
                 try {
-                    storage.openSavedScan(pending.cacheId)
-                        ?.takeIf { it.cached.entryId == pending.entryId }
-                        ?.let { saveCurrentOutputs(it, pending.target) }
+                    val scan =
+                        storage.openSavedScan(pending.cacheId)
+                            ?.takeIf { it.cached.entryId == pending.entryId }
+                    val target = scan?.let { unfinishedAutomaticSave(it, pending.target) }
+                    // Nobody sees this save fail, so keep the record and try again on the next start.
+                    if (target == null || saveCurrentOutputs(scan, target).warnings.isEmpty()) {
+                        settingsStore.forgetAutomaticSave(pending.cacheId)
+                    }
                 } catch (_: IOException) {
-                    // The scan stays in Recent, where it can still be saved by hand.
+                    // The scan stays in Recent, where it can also be saved by hand.
                 }
-                settingsStore.forgetAutomaticSave(pending.cacheId)
             }
             refreshRecentCache(
                 protectedCacheId =
@@ -4072,6 +4083,7 @@ internal class ScanViewModel(
                     val result =
                         try {
                             withContext(Dispatchers.IO) {
+                                settingsStore.forgetAutomaticSave(request.cacheId)
                                 val result =
                                     if (request.target == RecentDeleteTarget.RemoveFromRecent) {
                                         if (storage.removeRecentPreview(request)) {
