@@ -2,10 +2,8 @@ package com.majkeylab.scanit
 
 import java.io.BufferedOutputStream
 import java.io.File
-import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.OutputStream
-import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CancellationException
@@ -39,7 +37,9 @@ internal object JpegPdfWriter {
         output: File,
         pages: List<JpegPdfPage>,
         isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted },
+        pageWords: List<List<OcrElement>> = emptyList(),
     ) {
+        requirePageWords(pageWords, pages.size)
         validateJpegPages(pages, isCancelled)
         throwIfJpegPdfCancelled(isCancelled)
         val target = output.absoluteFile
@@ -51,7 +51,9 @@ internal object JpegPdfWriter {
         try {
             scanCacheOutput(staging.toFile()).use { file ->
                 BufferedOutputStream(file).use { stream ->
-                    writeJpegPdf(JpegPdfOutput(stream), pages.size, isCancelled) { pages[it] }
+                    writeJpegPdf(
+                        PdfOutput(stream), pages.size, isCancelled, pageWords = pageWords,
+                    ) { pages[it] }
                     stream.flush()
                     file.fd.sync()
                 }
@@ -77,7 +79,7 @@ internal object JpegPdfWriter {
         isCancelled: () -> Boolean,
         renderPage: (Int) -> JpegPdfPage,
     ) {
-        writeJpegPdf(JpegPdfOutput(output), pageCount, isCancelled, layout) { index ->
+        writeJpegPdf(PdfOutput(output), pageCount, isCancelled, layout) { index ->
             renderPage(index).also(::validateJpegPage)
         }
     }
@@ -91,13 +93,16 @@ internal fun publishStagedFileNoReplace(
 }
 
 private fun writeJpegPdf(
-    output: JpegPdfOutput,
+    output: PdfOutput,
     pageCount: Int,
     isCancelled: () -> Boolean,
     printLayout: JpegPdfPrintLayout? = null,
+    pageWords: List<List<OcrElement>> = emptyList(),
     pageAt: (Int) -> JpegPdfPage,
 ) {
-    val objectCount = jpegPdfObjectCount(pageCount)
+    val pageObjectCount = jpegPdfObjectCount(pageCount)
+    val fontObject = pdfTextFontObject(pageWords, pageObjectCount)
+    val objectCount = pageObjectCount + if (fontObject == null) 0 else PDF_TEXT_FONT_OBJECTS
     throwIfJpegPdfCancelled(isCancelled)
     val offsets = LongArray(Math.addExact(objectCount, 1))
     output.ascii("%PDF-1.4\n")
@@ -119,9 +124,13 @@ private fun writeJpegPdf(
     output.ascii("<< /Type /Pages /Kids [$kids] /Count $pageCount >>\nendobj\n")
     pageIndexes.forEach { index ->
         throwIfJpegPdfCancelled(isCancelled)
-        writeJpegPage(output, offsets, index, pageAt(index), isCancelled, printLayout)
+        writeJpegPage(
+            output, offsets, index, pageAt(index), isCancelled, printLayout,
+            pageWords.getOrElse(index) { emptyList() }, fontObject,
+        )
     }
     throwIfJpegPdfCancelled(isCancelled)
+    if (fontObject != null) writePdfTextFont(output, fontObject, offsets)
 
     val xrefOffset = output.bytesWritten
     output.ascii("xref\n0 ${objectCount + 1}\n")
@@ -134,12 +143,14 @@ private fun writeJpegPdf(
 }
 
 private fun writeJpegPage(
-    output: JpegPdfOutput,
+    output: PdfOutput,
     offsets: LongArray,
     index: Int,
     page: JpegPdfPage,
     isCancelled: () -> Boolean,
     printLayout: JpegPdfPrintLayout?,
+    words: List<OcrElement>,
+    fontObject: Int?,
 ) {
     val pageObject = jpegPageObject(index)
     val imageObject = pageObject + 1
@@ -152,7 +163,7 @@ private fun writeJpegPage(
     output.ascii(
         "<< /Type /Page /Parent $JPEG_PAGES_OBJECT 0 R " +
             "/MediaBox [0 0 $pageWidth $pageHeight] " +
-            "/Resources << /XObject << /Im0 $imageObject 0 R >> >> " +
+            "/Resources << /XObject << /Im0 $imageObject 0 R >>${pdfFontResource(words, fontObject)} >> " +
             "/Contents $contentObject 0 R >>\nendobj\n",
     )
     output.objectStart(imageObject, offsets)
@@ -174,23 +185,22 @@ private fun writeJpegPage(
     val imageLength = output.bytesWritten - imageStart
     output.ascii("\nendstream\nendobj\n")
     output.numberObject(imageLengthObject, imageLength, offsets)
-    output.objectStart(contentObject, offsets)
-    output.ascii("<< /Length $contentLengthObject 0 R >>\nstream\n")
-    val contentStart = output.bytesWritten
-    if (printLayout == null) {
-        output.ascii("q\n$pageWidth 0 0 $pageHeight 0 0 cm\n/Im0 Do\nQ\n")
-    } else {
-        val placement = fitRect(page.width, page.height, printLayout.contentWidth, printLayout.contentHeight)
-        val width = (placement.right - placement.left).toBigDecimal().toPlainString()
-        val height = (placement.bottom - placement.top).toBigDecimal().toPlainString()
-        val x = (printLayout.contentLeft + placement.left).toBigDecimal().toPlainString()
-        // PDF measures vertical coordinates from the bottom of the sheet.
-        val y = (printLayout.pageHeight - printLayout.contentTop - placement.bottom).toBigDecimal().toPlainString()
-        output.ascii("q\n1 g\n0 0 $pageWidth $pageHeight re f\n$width 0 0 $height $x $y cm\n/Im0 Do\nQ\n")
-    }
-    val contentLength = output.bytesWritten - contentStart
-    output.ascii("endstream\nendobj\n")
-    output.numberObject(contentLengthObject, contentLength, offsets)
+    val drawing =
+        if (printLayout == null) {
+            "q\n$pageWidth 0 0 $pageHeight 0 0 cm\n/Im0 Do\nQ\n"
+        } else {
+            val placement = fitRect(page.width, page.height, printLayout.contentWidth, printLayout.contentHeight)
+            val width = (placement.right - placement.left).toBigDecimal().toPlainString()
+            val height = (placement.bottom - placement.top).toBigDecimal().toPlainString()
+            val x = (printLayout.contentLeft + placement.left).toBigDecimal().toPlainString()
+            // PDF measures vertical coordinates from the bottom of the sheet.
+            val y = (printLayout.pageHeight - printLayout.contentTop - placement.bottom).toBigDecimal().toPlainString()
+            "q\n1 g\n0 0 $pageWidth $pageHeight re f\n$width 0 0 $height $x $y cm\n/Im0 Do\nQ\n"
+        }
+    writePdfPageContent(
+        output, contentObject, contentLengthObject, offsets, drawing, words,
+        pageWidth.toDouble(), pageHeight.toDouble(),
+    )
 }
 
 private fun copyJpegPage(
@@ -253,35 +263,6 @@ private fun jpegPdfObjectCount(pageCount: Int): Int {
 
 private fun jpegPageObject(index: Int): Int =
     JPEG_FIRST_PAGE_OBJECT + index * JPEG_OBJECTS_PER_PAGE
-
-private class JpegPdfOutput(output: OutputStream) : FilterOutputStream(output) {
-    var bytesWritten: Long = 0
-        private set
-
-    override fun write(value: Int) {
-        out.write(value)
-        bytesWritten++
-    }
-
-    override fun write(bytes: ByteArray, offset: Int, length: Int) {
-        out.write(bytes, offset, length)
-        bytesWritten += length.toLong()
-    }
-
-    fun ascii(value: String) {
-        write(value.toByteArray(StandardCharsets.US_ASCII))
-    }
-
-    fun objectStart(objectNumber: Int, offsets: LongArray) {
-        offsets[objectNumber] = bytesWritten
-        ascii("$objectNumber 0 obj\n")
-    }
-
-    fun numberObject(objectNumber: Int, value: Long, offsets: LongArray) {
-        objectStart(objectNumber, offsets)
-        ascii("$value\nendobj\n")
-    }
-}
 
 private const val JPEG_CATALOG_OBJECT = 1
 private const val JPEG_PAGES_OBJECT = 2

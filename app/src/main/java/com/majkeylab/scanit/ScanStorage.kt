@@ -13,6 +13,7 @@ import android.provider.OpenableColumns
 import androidx.core.net.toUri
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
@@ -598,7 +599,8 @@ internal fun buildProtectedScanPdf(
     dimensions: List<JpegDimensions>,
     target: PdfSizeTarget,
     isCancelled: () -> Boolean,
-    renderSampledPage: ((File, File, Int) -> RenderedJpeg)? = null,
+    renderSampledPage: ((File, File, PdfProfile) -> RenderedJpeg)? = null,
+    pageWords: List<List<OcrElement>> = emptyList(),
 ): ScanPdfBuildResult {
     require(pages.isNotEmpty() && pages.size == dimensions.size) {
         "Protected PDF pages are incomplete"
@@ -611,13 +613,13 @@ internal fun buildProtectedScanPdf(
             }
             ScanPdfBuildPage(
                 longestEdge = maxOf(bounds.width, bounds.height),
-                renderJpeg = { workingDirectory, sampleMultiplier ->
-                    if (sampleMultiplier == 1) {
+                renderJpeg = { workingDirectory, profile ->
+                    if (profile.sampleMultiplier == 1 && profile.jpegQuality == null) {
                         JpegPdfPage(page, bounds.width, bounds.height)
                     } else {
                         val destination = File(workingDirectory, "page-${index + 1}.jpg")
                         val rendered =
-                            renderSampledPage?.invoke(page, destination, sampleMultiplier)
+                            renderSampledPage?.invoke(page, destination, profile)
                                 ?: ScanAppearanceRenderer.renderJpeg(
                                     source = page,
                                     destination = destination,
@@ -627,7 +629,8 @@ internal fun buildProtectedScanPdf(
                                             intensity = 0,
                                             shadows = 0,
                                         ),
-                                    minimumSampleSize = sampleMultiplier,
+                                    minimumSampleSize = profile.sampleMultiplier,
+                                    jpegQuality = profile.jpegQuality,
                                     isCancelled = isCancelled,
                                 )
                         JpegPdfPage(
@@ -642,7 +645,9 @@ internal fun buildProtectedScanPdf(
                 createBitonal = { error("Protected PDF does not use bitonal encoding") },
             )
         }
-    return buildScanPdf(output, buildPages, target, bitonalEligible = false, isCancelled)
+    return buildScanPdf(
+        output, buildPages, target, bitonalEligible = false, isCancelled, pageWords,
+    )
 }
 
 internal fun buildAppearanceVariantPdf(
@@ -654,7 +659,8 @@ internal fun buildAppearanceVariantPdf(
     target: PdfSizeTarget,
     selectedPageIndex: Int?,
     isCancelled: () -> Boolean,
-    renderFlattenedSampledPage: ((File, File, Int) -> RenderedJpeg)? = null,
+    renderFlattenedSampledPage: ((File, File, PdfProfile) -> RenderedJpeg)? = null,
+    pageWords: List<List<OcrElement>> = emptyList(),
 ): ScanPdfBuildResult =
     if (selectedPageIndex == null) {
         buildScanPdfFromPages(
@@ -664,6 +670,7 @@ internal fun buildAppearanceVariantPdf(
             appearance = appearance,
             target = target,
             isCancelled = isCancelled,
+            pageWords = pageWords,
         )
     } else {
         buildProtectedScanPdf(
@@ -672,6 +679,7 @@ internal fun buildAppearanceVariantPdf(
             dimensions = renderedDimensions,
             target = target,
             isCancelled = isCancelled,
+            pageWords = pageWords,
             renderSampledPage = renderFlattenedSampledPage,
         )
     }
@@ -684,7 +692,8 @@ internal fun buildReplacementScanPdf(
     appearance: ScanAppearance,
     target: PdfSizeTarget,
     isCancelled: () -> Boolean,
-    renderFlattenedSampledPage: ((File, File, Int) -> RenderedJpeg)? = null,
+    renderFlattenedSampledPage: ((File, File, PdfProfile) -> RenderedJpeg)? = null,
+    pageWords: List<List<OcrElement>> = emptyList(),
 ): ScanPdfBuildResult =
     if (appearance == googleScannerAppearanceSettings().selected()) {
         buildProtectedScanPdf(
@@ -693,6 +702,7 @@ internal fun buildReplacementScanPdf(
             dimensions = renderedDimensions,
             target = target,
             isCancelled = isCancelled,
+            pageWords = pageWords,
             renderSampledPage = renderFlattenedSampledPage,
         )
     } else {
@@ -703,6 +713,7 @@ internal fun buildReplacementScanPdf(
             appearance = appearance,
             target = target,
             isCancelled = isCancelled,
+            pageWords = pageWords,
         )
     }
 
@@ -2045,6 +2056,7 @@ internal fun ScanStorage.createRedactedVariant(
                     dimensions = protected.dimensions,
                     target = current.pdfSizeTarget,
                     isCancelled = isCancelled,
+                    pageWords = recognizeWords(protected.renderedPages, isCancelled),
                 )
             scanCacheOutput(File(workDirectory, scanPdfFileName(baseName)), true).use { output ->
                 output.fd.sync()
@@ -2085,6 +2097,9 @@ internal fun ScanStorage.createRedactedVariant(
 internal class ScanStorage(
     private val context: Context,
     private val clock: Clock = Clock.systemDefaultZone(),
+    /** Words for the invisible PDF text layer, always read from the exact pages the PDF will show. */
+    internal val recognizeWords: (pages: List<File>, isCancelled: () -> Boolean) -> List<List<OcrElement>> =
+        { _, _ -> emptyList() },
 ) {
     private val resolver = context.contentResolver
     private val recentScanCache by lazy { RecentScanCache(shareCacheRoot(), storageTransactionLock) }
@@ -2113,8 +2128,8 @@ internal class ScanStorage(
             val orientations = detectOrientations(pages)
             val operation = currentCoroutineContext()
             operation.ensureActive()
-            cacheScan(
-                pages.map(Uri::fromFile), appearanceSettings, pdfSizeTarget, orientations,
+            cacheStagedScan(
+                pages, appearanceSettings, pdfSizeTarget, orientations,
                 isCancelled = { !operation.isActive },
             )
         } finally {
@@ -2130,10 +2145,45 @@ internal class ScanStorage(
             List(pageUris.size) { ImageExifOrientation.Normal },
         isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted },
     ): CachedScanBuild =
+        cacheScanPages(
+            pageUris.size, appearanceSettings, pdfSizeTarget, pageOrientations, isCancelled,
+        ) { index, target, maxBytes -> copyUriToFile(pageUris[index], target, maxBytes, isCancelled) }
+
+    /** Takes ownership of [stagedPages], which must be private files on the cache file system. */
+    fun cacheStagedScan(
+        stagedPages: List<File>,
+        appearanceSettings: ScanAppearanceSettings,
+        pdfSizeTarget: PdfSizeTarget,
+        pageOrientations: List<ImageExifOrientation> =
+            List(stagedPages.size) { ImageExifOrientation.Normal },
+        recognizeText: Boolean = true,
+        isCancelled: () -> Boolean,
+    ): CachedScanBuild =
+        cacheScanPages(
+            stagedPages.size, appearanceSettings, pdfSizeTarget, pageOrientations, isCancelled,
+            recognizeText,
+        ) { index, target, maxBytes ->
+            val staged = stagedPages[index]
+            requireReadableFile(staged)
+            val bytes = staged.length()
+            if (bytes > maxBytes) throw IOException("Scanner input is too large")
+            moveScanCacheFile(staged.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            bytes
+        }
+
+    private fun cacheScanPages(
+        pageCount: Int,
+        appearanceSettings: ScanAppearanceSettings,
+        pdfSizeTarget: PdfSizeTarget,
+        pageOrientations: List<ImageExifOrientation>,
+        isCancelled: () -> Boolean,
+        recognizeText: Boolean = true,
+        writeSource: (index: Int, target: File, maxBytes: Long) -> Long,
+    ): CachedScanBuild =
         storageTransactionLock.withLock {
-            require(pageUris.isNotEmpty()) { "Scanner returned no pages" }
-            require(isAcceptedScanPageCount(pageUris.size)) { "Scanner returned too many pages" }
-            val orientations = validatedScannerPageOrientations(pageUris.size, pageOrientations)
+            require(pageCount > 0) { "Scanner returned no pages" }
+            require(isAcceptedScanPageCount(pageCount)) { "Scanner returned too many pages" }
+            val orientations = validatedScannerPageOrientations(pageCount, pageOrientations)
             val appearance = appearanceSettings.selected()
             val shareRoot = ensureShareRoot(shareCacheRoot())
             val requestedBaseName = scanBaseName(clock)
@@ -2150,16 +2200,19 @@ internal class ScanStorage(
             try {
                 var remainingSourceBytes = MAX_SCAN_SOURCE_TOTAL_BYTES
                 val sourcePages =
-                    pageUris.mapIndexed { index, uri ->
+                    List(pageCount) { index ->
+                        if (isCancelled()) throw CancellationException("Scan creation cancelled")
                         val copyLimit = minOf(MAX_SCAN_SOURCE_PAGE_BYTES, remainingSourceBytes)
                         if (copyLimit <= 0L) throw IOException("Scanner input is too large")
                         File(workDirectory, scanSourcePageFileName(baseName, index + 1)).also {
-                            remainingSourceBytes -= copyUriToFile(uri, it, copyLimit, isCancelled)
-                            normalizeScannerPageOrientation(it, orientations[index], isCancelled)
+                            remainingSourceBytes -= writeSource(index, it, copyLimit)
                         }
                     }
                 val renderedPages =
-                    sourcePages.mapIndexed { index, source ->
+                    mapPages(pageCount) { index ->
+                        val source = sourcePages[index]
+                        normalizeScannerPageOrientation(source, orientations[index], isCancelled)
+                        FileOutputStream(source, true).use { it.fd.sync() }
                         File(workDirectory, scanPageFileName(baseName, index + 1)).also { destination ->
                             copyDerivedSourcePage(source, destination, isCancelled)
                         }
@@ -2172,6 +2225,12 @@ internal class ScanStorage(
                         appearance = appearance,
                         target = pdfSizeTarget,
                         isCancelled = isCancelled,
+                        pageWords =
+                            if (recognizeText) {
+                                recognizeWords(renderedPages, isCancelled)
+                            } else {
+                                emptyList()
+                            },
                     )
                 writeScanAppearanceMetadata(
                     workDirectory,
@@ -2182,7 +2241,7 @@ internal class ScanStorage(
                 initializeOutputMetadata(
                     directory = workDirectory,
                     cacheId = baseName,
-                    pageCount = pageUris.size,
+                    pageCount = pageCount,
                     createdAtEpochMs = clock.millis(),
                     pdfSizeTarget = pdfSizeTarget,
                 )
@@ -2234,7 +2293,8 @@ internal class ScanStorage(
             }
             try {
                 val sourcePages =
-                    source.sourcePages.mapIndexed { index, page ->
+                    mapPages(source.sourcePages.size) { index ->
+                        val page = source.sourcePages[index]
                         File(workDirectory, scanSourcePageFileName(baseName, index + 1)).also {
                             if (pagePlan[index].applyToSource) {
                                 ScanAppearanceRenderer.renderJpeg(
@@ -2251,7 +2311,8 @@ internal class ScanStorage(
                         }
                     }
                 val renderedPages =
-                    sourcePages.mapIndexed { index, page ->
+                    mapPages(sourcePages.size) { index ->
+                        val page = sourcePages[index]
                         File(workDirectory, scanPageFileName(baseName, index + 1)).also { destination ->
                             if (selectedPageIndex == null) {
                                 ScanAppearanceRenderer.renderJpeg(
@@ -2275,6 +2336,7 @@ internal class ScanStorage(
                         target = pdfSizeTarget,
                         selectedPageIndex = selectedPageIndex,
                         isCancelled = isCancelled,
+                        pageWords = recognizeWords(renderedPages, isCancelled),
                     )
                 writeScanAppearanceMetadata(
                     workDirectory,
@@ -2352,7 +2414,8 @@ internal class ScanStorage(
                         },
                     )
                 val renderedPages =
-                    sourcePages.mapIndexed { index, page ->
+                    mapPages(sourcePages.size) { index ->
+                        val page = sourcePages[index]
                         File(workDirectory, scanPageFileName(baseName, index + 1)).also { destination ->
                             ScanAppearanceRenderer.renderJpeg(
                                 page,
@@ -2370,6 +2433,7 @@ internal class ScanStorage(
                         appearance = appearance,
                         target = source.pdfSizeTarget,
                         isCancelled = isCancelled,
+                        pageWords = recognizeWords(renderedPages, isCancelled),
                     )
                 writeScanAppearanceMetadata(
                     directory = workDirectory,
@@ -2428,10 +2492,10 @@ internal class ScanStorage(
                     renderMarkedSourceJpeg(input, output, mark, placement, isCancelled, annotations)
                 },
             )
-            val pages = sources.mapIndexed { index, page ->
+            val pages = mapPages(sources.size) { index ->
                 if (isCancelled()) throw CancellationException("Document editing cancelled")
                 File(workDirectory, scanPageFileName(baseName, index + 1)).also {
-                    copyDerivedSourcePage(page, it, isCancelled)
+                    copyDerivedSourcePage(sources[index], it, isCancelled)
                 }
             }
             val pdf = buildScanPdfFromPages(
@@ -2441,6 +2505,7 @@ internal class ScanStorage(
                 appearance = appearanceSettings.selected(),
                 target = source.pdfSizeTarget,
                 isCancelled = isCancelled,
+                pageWords = recognizeWords(pages, isCancelled),
             )
             writeScanAppearanceMetadata(
                 directory = workDirectory,
@@ -2516,7 +2581,8 @@ internal class ScanStorage(
                         },
                     )
                 val renderedPages =
-                    sourcePages.mapIndexed { index, page ->
+                    mapPages(sourcePages.size) { index ->
+                        val page = sourcePages[index]
                         if (isCancelled()) throw CancellationException("Manual cleanup cancelled")
                         File(workDirectory, scanPageFileName(baseName, index + 1)).also { destination ->
                             if (index == selectedPageIndex) {
@@ -2539,6 +2605,7 @@ internal class ScanStorage(
                         appearance = appearance,
                         target = source.pdfSizeTarget,
                         isCancelled = isCancelled,
+                        pageWords = recognizeWords(renderedPages, isCancelled),
                     )
                 writeScanAppearanceMetadata(
                     directory = workDirectory,
@@ -3156,6 +3223,7 @@ internal class ScanStorage(
                     appearance = appearance,
                     target = target,
                     isCancelled = isCancelled,
+                    pageWords = recognizeWords(cached.pages, isCancelled),
                 )
             replacementResult = storageTransactionLock.withLock {
                 requireResolvedProvisionalOutputCreate(cached)

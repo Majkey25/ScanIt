@@ -891,10 +891,10 @@ class PureLogicTest {
         val buildTool = File(repository, "tools/build.ps1").readText()
         val wrapper = File(repository, "gradle/wrapper/gradle-wrapper.properties").readText()
 
-        assertTrue(build.contains("versionCode = 64"))
-        assertTrue(build.contains("versionName = \"2.1.2\""))
-        assertTrue(verifier.contains("\$expectedVersionCode = \"64\""))
-        assertTrue(verifier.contains("\$expectedVersionName = \"2.1.2\""))
+        assertTrue(build.contains("versionCode = 65"))
+        assertTrue(build.contains("versionName = \"3.0.0\""))
+        assertTrue(verifier.contains("\$expectedVersionCode = \"65\""))
+        assertTrue(verifier.contains("\$expectedVersionName = \"3.0.0\""))
         assertTrue(rootBuild.contains("version \"9.5.1\""))
         assertTrue(wrapper.contains("gradle-9.9.3-bin.zip"))
         assertTrue(wrapper.contains("4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b"))
@@ -1562,16 +1562,22 @@ class PureLogicTest {
     }
 
     @Test
-    fun automaticPdfSaveUsesConfiguredDestination() {
+    fun automaticSaveStartsAfterTheResultAndUsesTheConfiguredDestination() {
         val source =
             File("..").canonicalFile
                 .resolve("app/src/main/java/com/majkeylab/scanit/ScanViewModel.kt")
                 .readText()
-                .substringAfter("private suspend fun saveAutomaticInitialOutputs(")
-                .substringBefore("private suspend fun saveAutomaticReviewOutputs(")
+        val scan =
+            source.substringAfter("private fun processScanNow(").substringBefore("fun showRecent(")
+        val savePdf =
+            source.substringAfter("private fun savePdfToCanonicalDestination(")
+                .substringBefore("private suspend fun completeAppearanceCandidate(")
 
-        assertTrue(source.contains("pdfTreeUri = settings.pdfTreeUri"))
-        assertFalse(source.contains("pdf_auto_save_deferred"))
+        assertTrue(
+            scan.indexOf("publishResult(result)") in
+                0 until scan.indexOf("saveOutputs(it, prepared.settings)"),
+        )
+        assertTrue(savePdf.contains("canonicalPdfTreeUri(settingsStore)"))
     }
 
     @Test
@@ -1860,6 +1866,7 @@ class PureLogicTest {
                         shadows = 28,
                     ),
                 pdfSizeTarget = PdfSizeTarget.Custom(17_000),
+                searchablePdf = false,
             )
         val beforeUpdate = SettingsStore(preferences, "Scanned document")
         beforeUpdate.savePdfTreeUris(current = treeUri, pending = null)

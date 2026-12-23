@@ -42,12 +42,12 @@ class ScanPdfBuilderTest {
             val smallSamples = mutableListOf<Int>()
             val pages =
                 listOf(
-                    fakePage(directory, "large", longestEdge = 6_000) { sample ->
-                        largeSamples += sample
-                        if (sample == 1) 4 * MB else MB
+                    fakePage(directory, "large", longestEdge = 6_000) { profile ->
+                        largeSamples += profile.sampleMultiplier
+                        if (profile.sampleMultiplier == 1) 4 * MB else MB
                     },
-                    fakePage(directory, "small", longestEdge = 1_000) { sample ->
-                        smallSamples += sample
+                    fakePage(directory, "small", longestEdge = 1_000) { profile ->
+                        smallSamples += profile.sampleMultiplier
                         2 * MB
                     },
                 )
@@ -60,8 +60,8 @@ class ScanPdfBuilderTest {
                     bitonalEligible = false,
                 )
 
-            assertEquals(listOf(1, 2), largeSamples)
-            assertEquals(listOf(1, 1), smallSamples)
+            assertEquals(listOf(1, 1, 1, 2), largeSamples)
+            assertEquals(listOf(1, 1, 1, 1), smallSamples)
             assertEquals(2, result.sampleMultiplier)
             assertTrue(result.targetMet)
         }
@@ -71,7 +71,7 @@ class ScanPdfBuilderTest {
         withTempDirectory { directory ->
             val liveProfileCounts = mutableListOf<Int>()
             val page =
-                fakePage(directory, "page", longestEdge = 6_000) { sample ->
+                fakePage(directory, "page", longestEdge = 6_000) { profile ->
                     val buildDirectory =
                         checkNotNull(
                             directory.listFiles()?.singleOrNull {
@@ -82,7 +82,7 @@ class ScanPdfBuilderTest {
                         buildDirectory.listFiles()!!.count {
                             it.isDirectory && it.name.startsWith("profile-")
                         }
-                    when (sample) {
+                    when (profile.sampleMultiplier) {
                         1 -> 8 * MB
                         2 -> 7 * MB
                         else -> 6 * MB
@@ -97,7 +97,7 @@ class ScanPdfBuilderTest {
                     bitonalEligible = false,
                 )
 
-            assertEquals(listOf(1, 1, 1), liveProfileCounts)
+            assertEquals(List(9) { 1 }, liveProfileCounts)
             assertFalse(result.targetMet)
             assertEquals(4, result.sampleMultiplier)
         }
@@ -107,15 +107,15 @@ class ScanPdfBuilderTest {
         withTempDirectory { directory ->
             val rendered = mutableListOf<Int>()
             val page =
-                fakePage(directory, longestEdge = 5_000) { sample ->
-                    rendered += sample
-                    if (sample == 1) 6 * MIB else 2 * MIB
+                fakePage(directory, longestEdge = 5_000) { profile ->
+                    rendered += profile.sampleMultiplier
+                    if (profile.sampleMultiplier == 1) 6 * MIB else 2 * MIB
                 }
             val output = File(directory, "scan.pdf")
 
             val result = buildScanPdf(output, listOf(page), PdfSizeTarget.Mb5, false)
 
-            assertEquals(listOf(1, 2), rendered)
+            assertEquals(listOf(1, 1, 1, 2), rendered)
             assertEquals(2, result.sampleMultiplier)
             assertTrue(result.targetMet)
             assertEquals(PdfEncoding.Jpeg, result.encoding)
@@ -131,18 +131,51 @@ class ScanPdfBuilderTest {
         withTempDirectory { directory ->
             val rendered = mutableListOf<Int>()
             val page =
-                fakePage(directory, longestEdge = 5_000) { sample ->
-                    rendered += sample
-                    if (sample == 1) 600_000 else 180_000
+                fakePage(directory, longestEdge = 5_000) { profile ->
+                    rendered += profile.sampleMultiplier
+                    if (profile.sampleMultiplier == 1) 600_000 else 180_000
                 }
             val output = File(directory, "small-scan.pdf")
 
             val result = buildScanPdf(output, listOf(page), PdfSizeTarget.Kb200, false)
 
-            assertEquals(listOf(1, 2), rendered)
+            assertEquals(listOf(1, 1, 1, 2), rendered)
             assertEquals(2, result.sampleMultiplier)
             assertTrue(result.targetMet)
             assertTrue(result.bytes <= 200_000L)
+        }
+
+    @Test
+    fun qualityDropsBeforeResolution() =
+        withTempDirectory { directory ->
+            val page =
+                fakePage(directory, longestEdge = 5_000) { profile ->
+                    if (profile.jpegQuality == null) 2 * MB else MB / 2
+                }
+
+            val result =
+                buildScanPdf(File(directory, "scan.pdf"), listOf(page), PdfSizeTarget.Mb1, false)
+
+            assertTrue(result.targetMet)
+            assertEquals(1, result.sampleMultiplier)
+            assertEquals(75, result.jpegQuality)
+        }
+
+    @Test
+    fun hopelessStepsAreSkippedWithoutRendering() =
+        withTempDirectory { directory ->
+            val rendered = mutableListOf<Pair<Int, Int?>>()
+            val page =
+                fakePage(directory, longestEdge = 5_000) { profile ->
+                    rendered += profile.sampleMultiplier to profile.jpegQuality
+                    if (profile.sampleMultiplier == 1) 10 * MB else 150_000
+                }
+
+            val result =
+                buildScanPdf(File(directory, "scan.pdf"), listOf(page), PdfSizeTarget.Kb200, false)
+
+            assertEquals(listOf<Pair<Int, Int?>>(1 to null, 2 to 55), rendered)
+            assertTrue(result.targetMet)
         }
 
     @Test
@@ -191,8 +224,8 @@ class ScanPdfBuilderTest {
     fun impossibleTargetKeepsSmallestLegibleCandidateAndReportsActualSize() =
         withTempDirectory { directory ->
             val page =
-                fakePage(directory, longestEdge = 5_000) { sample ->
-                    when (sample) {
+                fakePage(directory, longestEdge = 5_000) { profile ->
+                    when (profile.sampleMultiplier) {
                         1 -> 7 * MIB
                         2 -> 6 * MIB
                         else -> error("Unexpected sample")
@@ -259,14 +292,15 @@ class ScanPdfBuilderTest {
         root: File,
         pageName: String = "page",
         longestEdge: Int,
-        jpegBytes: (sampleMultiplier: Int) -> Int,
+        jpegBytes: (profile: PdfProfile) -> Int,
     ): ScanPdfBuildPage =
         ScanPdfBuildPage(
             longestEdge = longestEdge,
-            renderJpeg = { workingDirectory, sample ->
+            renderJpeg = { workingDirectory, profile ->
+                val sample = profile.sampleMultiplier
                 val file = File(workingDirectory, "$pageName-$sample.jpg")
                 file.outputStream().use { output ->
-                    val remaining = jpegBytes(sample)
+                    val remaining = jpegBytes(profile)
                     val block = ByteArray(minOf(remaining, 8_192)) { 0x41 }
                     var written = 0
                     while (written < remaining) {

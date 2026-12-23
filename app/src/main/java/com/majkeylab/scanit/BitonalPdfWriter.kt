@@ -1,10 +1,8 @@
 package com.majkeylab.scanit
 
 import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FilterOutputStream
-import java.io.OutputStream
-import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.util.concurrent.CancellationException
 import java.util.zip.Deflater
@@ -25,7 +23,9 @@ internal object BitonalPdfWriter {
         output: File,
         pages: List<BitonalPdfPage>,
         isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted },
+        pageWords: List<List<OcrElement>> = emptyList(),
     ) {
+        requirePageWords(pageWords, pages.size)
         validatePages(pages)
         throwIfBitonalPdfCancelled(isCancelled)
         val target = output.absoluteFile
@@ -37,7 +37,7 @@ internal object BitonalPdfWriter {
         try {
             scanCacheOutput(staging.toFile()).use { file ->
                 BufferedOutputStream(file).use { stream ->
-                    writePdf(PdfOutput(stream), pages, isCancelled)
+                    writePdf(PdfOutput(stream), pages, pageWords, isCancelled)
                     stream.flush()
                     file.fd.sync()
                 }
@@ -59,9 +59,13 @@ internal object BitonalPdfWriter {
     private fun writePdf(
         output: PdfOutput,
         pages: List<BitonalPdfPage>,
+        pageWords: List<List<OcrElement>>,
         isCancelled: () -> Boolean,
     ) {
-        val objectCount = bitonalPdfObjectCount(pages.size)
+        val pageObjectCount = bitonalPdfObjectCount(pages.size)
+        val fontObject = pdfTextFontObject(pageWords, pageObjectCount)
+        val objectCount = pageObjectCount + if (fontObject == null) 0 else PDF_TEXT_FONT_OBJECTS
+        val images = mapPages(pages.size) { compressRows(pages[it], isCancelled) }
         val offsets = LongArray(Math.addExact(objectCount, 1))
         output.ascii("%PDF-1.4\n")
         output.write(
@@ -77,8 +81,12 @@ internal object BitonalPdfWriter {
 
         pages.forEachIndexed { index, page ->
             throwIfBitonalPdfCancelled(isCancelled)
-            writePage(output, offsets, index, page, isCancelled)
+            writePage(
+                output, offsets, index, page, images[index],
+                pageWords.getOrElse(index) { emptyList() }, fontObject,
+            )
         }
+        if (fontObject != null) writePdfTextFont(output, fontObject, offsets)
 
         val xrefOffset = output.bytesWritten
         output.ascii("xref\n0 ${objectCount + 1}\n")
@@ -97,7 +105,9 @@ internal object BitonalPdfWriter {
         offsets: LongArray,
         index: Int,
         page: BitonalPdfPage,
-        isCancelled: () -> Boolean,
+        image: ByteArray,
+        words: List<OcrElement>,
+        fontObject: Int?,
     ) {
         val pageObject = pageObject(index)
         val imageObject = pageObject + 1
@@ -110,7 +120,7 @@ internal object BitonalPdfWriter {
         output.objectStart(pageObject, offsets)
         output.ascii(
             "<< /Type /Page /Parent $PAGES_OBJECT 0 R /MediaBox [0 0 $pageWidth $pageHeight] " +
-                "/Resources << /XObject << /Im0 $imageObject 0 R >> >> " +
+                "/Resources << /XObject << /Im0 $imageObject 0 R >>${pdfFontResource(words, fontObject)} >> " +
                 "/Contents $contentObject 0 R >>\nendobj\n",
         )
 
@@ -120,26 +130,19 @@ internal object BitonalPdfWriter {
                 "/ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode " +
                 "/Length $imageLengthObject 0 R >>\nstream\n",
         )
-        val imageStart = output.bytesWritten
-        writeCompressedRows(output, page, isCancelled)
-        val imageLength = output.bytesWritten - imageStart
+        output.write(image)
         output.ascii("\nendstream\nendobj\n")
-        output.numberObject(imageLengthObject, imageLength, offsets)
+        output.numberObject(imageLengthObject, image.size.toLong(), offsets)
 
-        output.objectStart(contentObject, offsets)
-        output.ascii("<< /Length $contentLengthObject 0 R >>\nstream\n")
-        val contentStart = output.bytesWritten
-        output.ascii("q\n$pageWidth 0 0 $pageHeight 0 0 cm\n/Im0 Do\nQ\n")
-        val contentLength = output.bytesWritten - contentStart
-        output.ascii("endstream\nendobj\n")
-        output.numberObject(contentLengthObject, contentLength, offsets)
+        writePdfPageContent(
+            output, contentObject, contentLengthObject, offsets,
+            "q\n$pageWidth 0 0 $pageHeight 0 0 cm\n/Im0 Do\nQ\n", words,
+            pageWidth.toDouble(), pageHeight.toDouble(),
+        )
     }
 
-    private fun writeCompressedRows(
-        output: OutputStream,
-        page: BitonalPdfPage,
-        isCancelled: () -> Boolean,
-    ) {
+    private fun compressRows(page: BitonalPdfPage, isCancelled: () -> Boolean): ByteArray {
+        val output = ByteArrayOutputStream()
         val grayscale = ByteArray(page.width)
         val packed = ByteArray((page.width.toLong() + 7L).div(8L).toInt())
         val deflater = Deflater(Deflater.BEST_COMPRESSION, false)
@@ -161,6 +164,7 @@ internal object BitonalPdfWriter {
                 page.onComplete()
             }
         }
+        return output.toByteArray()
     }
 
     private fun throwIfBitonalPdfCancelled(isCancelled: () -> Boolean) {
@@ -210,35 +214,6 @@ internal fun bitonalPdfObjectCount(pageCount: Int): Int {
 internal fun pdfXrefEntry(offset: Long): String {
     require(offset in 0..MAX_XREF_OFFSET) { "PDF object offset exceeds classic xref limits" }
     return "${offset.toString().padStart(10, '0')} 00000 n \n"
-}
-
-private class PdfOutput(output: OutputStream) : FilterOutputStream(output) {
-    var bytesWritten: Long = 0
-        private set
-
-    override fun write(value: Int) {
-        out.write(value)
-        bytesWritten++
-    }
-
-    override fun write(bytes: ByteArray, offset: Int, length: Int) {
-        out.write(bytes, offset, length)
-        bytesWritten += length.toLong()
-    }
-
-    fun ascii(value: String) {
-        write(value.toByteArray(StandardCharsets.US_ASCII))
-    }
-
-    fun objectStart(objectNumber: Int, offsets: LongArray) {
-        offsets[objectNumber] = bytesWritten
-        ascii("$objectNumber 0 obj\n")
-    }
-
-    fun numberObject(objectNumber: Int, value: Long, offsets: LongArray) {
-        objectStart(objectNumber, offsets)
-        ascii("$value\nendobj\n")
-    }
 }
 
 private const val BLACK: Byte = 0

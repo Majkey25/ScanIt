@@ -1,23 +1,11 @@
 package com.majkeylab.scanit
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.Text
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import java.io.File
-import java.io.IOException
-import java.util.concurrent.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlin.math.abs
 
 private const val MIN_ORIENTATION_CHARACTERS = 6
 private const val MIN_ORIENTATION_CHARACTER_ADVANTAGE = 4
 private const val MIN_ORIENTATION_CHARACTER_RATIO = 0.65f
 private const val MAX_LINE_ANGLE_ERROR = 30f
-internal const val MAX_ORIENTATION_ANALYSIS_PIXELS = 1_048_576L
 private val PHYSICAL_DOCUMENT_ORIENTATIONS =
     setOf(
         ImageExifOrientation.Normal,
@@ -40,10 +28,7 @@ internal data class DocumentLineOrientationEvidence(
 
 internal fun selectDocumentOrientation(
     evidence: List<DocumentLineOrientationEvidence>,
-    imageWidth: Int,
-    imageHeight: Int,
 ): ImageExifOrientation {
-    require(imageWidth > 0 && imageHeight > 0) { "Document dimensions must be positive" }
     val votes =
         evidence.mapNotNull { line ->
             lineCorrection(line.angleDegrees)?.let { it to line.readableCharacters }
@@ -84,117 +69,3 @@ internal fun validatedScannerPageOrientations(
     }
     return orientations.toList()
 }
-
-internal class DocumentOrientationProcessor {
-    suspend fun detect(pages: List<File>): List<ImageExifOrientation> = withDocumentActionOwner {
-        require(pages.size in 1..MAX_SCAN_PAGES) { "Orientation page count is invalid" }
-        val recognizer =
-            try {
-                TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-            } catch (_: Exception) {
-                return@withDocumentActionOwner List(pages.size) { ImageExifOrientation.Normal }
-            }
-        try {
-            pages.map { page ->
-                currentCoroutineContext().ensureActive()
-                try {
-                    detectPage(page, recognizer::process)
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (_: Exception) {
-                    ImageExifOrientation.Normal
-                }
-            }
-        } finally {
-            recognizer.close()
-        }
-    }
-
-    private suspend fun detectPage(
-        page: File,
-        recognize: (InputImage) -> com.google.android.gms.tasks.Task<Text>,
-    ): ImageExifOrientation {
-        val bitmap = decodeOrientationBitmap(page)
-        return try {
-            currentCoroutineContext().ensureActive()
-            selectDocumentOrientation(
-                orientationEvidence(
-                    recognize(InputImage.fromBitmap(bitmap, 0)).awaitResult(),
-                ),
-                imageWidth = bitmap.width,
-                imageHeight = bitmap.height,
-            )
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: Exception) {
-            selectDocumentOrientation(
-                emptyList(),
-                imageWidth = bitmap.width,
-                imageHeight = bitmap.height,
-            )
-        } finally {
-            bitmap.recycle()
-        }
-    }
-
-    private fun decodeOrientationBitmap(file: File): Bitmap {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.path, bounds)
-        if (
-            bounds.outWidth <= 0 ||
-                bounds.outHeight <= 0 ||
-            !validOriginalImageDimensions(bounds.outWidth, bounds.outHeight)
-        ) {
-            throw IOException("Scanner page dimensions are unsafe for orientation")
-        }
-        val sampleSize = documentOrientationSampleSize(bounds.outWidth, bounds.outHeight)
-        val options =
-            BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-                inScaled = false
-            }
-        val bitmap = BitmapFactory.decodeFile(file.path, options)
-            ?: throw IOException("Scanner page could not be decoded for orientation")
-        try {
-            requireOrientationAnalysisBounds(
-                bitmap.width,
-                bitmap.height,
-                bitmap.allocationByteCount.toLong(),
-            )
-            return bitmap
-        } catch (failure: Throwable) {
-            bitmap.recycle()
-            throw failure
-        }
-    }
-}
-
-internal fun requireOrientationAnalysisBounds(width: Int, height: Int, allocationBytes: Long) {
-    if (
-        !validOriginalImageDimensions(width, height) ||
-            width.toLong() * height > MAX_ORIENTATION_ANALYSIS_PIXELS ||
-            allocationBytes !in 1..MAX_ORIENTATION_ANALYSIS_PIXELS * 4L
-    ) {
-        throw IOException("Decoded scanner page exceeds the orientation memory bound")
-    }
-}
-
-internal fun documentOrientationSampleSize(width: Int, height: Int): Int {
-    require(validOriginalImageDimensions(width, height)) {
-        "Scanner page dimensions are unsafe for orientation"
-    }
-    return appearanceDecodeSampleSize(
-        width = width,
-        height = height,
-        maxPixels = MAX_ORIENTATION_ANALYSIS_PIXELS,
-        maxEdge = MAX_ORIGINAL_IMAGE_DIMENSION,
-    )
-}
-
-private fun orientationEvidence(text: Text): List<DocumentLineOrientationEvidence> =
-    text.textBlocks.flatMap(Text.TextBlock::getLines).mapNotNull { line ->
-        val readableCharacters = line.text.count(Char::isLetterOrDigit)
-        DocumentLineOrientationEvidence(line.angle, readableCharacters)
-            .takeIf { readableCharacters > 0 }
-    }

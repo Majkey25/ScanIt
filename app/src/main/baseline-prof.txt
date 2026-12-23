@@ -1,0 +1,3 @@
+# Compile the app's own code ahead of time. Compose and AndroidX ship their own rules.
+Lcom/majkeylab/scanit/**;
+HSPLcom/majkeylab/scanit/**->**(**)**

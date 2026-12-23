@@ -13,6 +13,7 @@ internal fun buildScanPdfFromPages(
     appearance: ScanAppearance,
     target: PdfSizeTarget,
     isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted },
+    pageWords: List<List<OcrElement>> = emptyList(),
 ): ScanPdfBuildResult {
     require(sourcePages.isNotEmpty() && sourcePages.size == renderedPages.size) {
         "PDF source and rendered pages must be complete"
@@ -35,8 +36,8 @@ internal fun buildScanPdfFromPages(
                 )
             ScanPdfBuildPage(
                 longestEdge = maxOf(renderedBounds.width, renderedBounds.height),
-                renderJpeg = { workingDirectory, sampleMultiplier ->
-                    if (sampleMultiplier == 1) {
+                renderJpeg = { workingDirectory, profile ->
+                    if (profile.sampleMultiplier == 1 && profile.jpegQuality == null) {
                         JpegPdfPage(rendered, renderedBounds.width, renderedBounds.height)
                     } else {
                         val destination = File(workingDirectory, "page-${index + 1}.jpg")
@@ -46,7 +47,8 @@ internal fun buildScanPdfFromPages(
                                 destination = destination,
                                 appearance = appearance,
                                 minimumSampleSize =
-                                    relativePdfSourceSampleSize(baseSample, sampleMultiplier),
+                                    relativePdfSourceSampleSize(baseSample, profile.sampleMultiplier),
+                                jpegQuality = profile.jpegQuality,
                                 isCancelled = isCancelled,
                             )
                         JpegPdfPage(
@@ -61,7 +63,9 @@ internal fun buildScanPdfFromPages(
                 createBitonal = { page -> lazyBitonalPdfPage(page, isCancelled) },
             )
         }
-    return buildScanPdf(output, pages, target, isBitonalPdfEligible(appearance), isCancelled)
+    return buildScanPdf(
+        output, pages, target, isBitonalPdfEligible(appearance), isCancelled, pageWords,
+    )
 }
 
 internal fun readJpegDimensions(file: File): JpegDimensions {

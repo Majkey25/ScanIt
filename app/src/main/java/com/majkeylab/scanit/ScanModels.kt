@@ -520,6 +520,7 @@ internal data class AppSettings(
     val deleteImagesAfterShare: Boolean = false,
     val appearance: ScanAppearanceSettings = ScanAppearanceSettings(),
     val pdfSizeTarget: PdfSizeTarget = PdfSizeTarget.Original,
+    val searchablePdf: Boolean = true,
     val ocrScript: OcrScript = OcrScript.Auto,
     val readAloudLanguage: ReadAloudLanguage = ReadAloudLanguage.Auto,
     val appAppearance: AppAppearanceSettings = AppAppearanceSettings(),
@@ -1736,6 +1737,8 @@ internal sealed interface ScreenState {
     data class Processing(
         val message: UiMessage,
         val canNavigateBack: Boolean,
+        /** Page being read and the page count, when a longer document is prepared. */
+        val pageProgress: Pair<Int, Int>? = null,
     ) : ScreenState
 
     data class Result(

@@ -34,9 +34,15 @@ internal fun cacheDirectoryBytes(directory: File): Long {
             if (!attributes.isRegularFile) {
                 throw IOException("Cache contains an unsafe file")
             }
-            // Directory enumeration can report stale sizes for open files on Windows.
-            val bytes = Files.newByteChannel(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)
-                .use { it.size() }
+            // Android reads the size with lstat, so opening every cached page again would only cost time.
+            // Directory enumeration on Windows, where unit tests run, can report stale sizes for open files.
+            val bytes =
+                if (File.separatorChar == '/') {
+                    attributes.size()
+                } else {
+                    Files.newByteChannel(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)
+                        .use { it.size() }
+                }
             if (bytes > Long.MAX_VALUE - total) throw IOException("Cache size overflow")
             total += bytes
             return FileVisitResult.CONTINUE

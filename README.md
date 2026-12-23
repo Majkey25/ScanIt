@@ -24,7 +24,7 @@ New here? [Contribute to SeliaScan](CONTRIBUTING.md).
 
 ## Choose a document workflow
 
-**Keep the original PDF** if you need searchable text, interactive fields or digital signatures. Editing an imported PDF starts with page images. A signature you draw in the editor becomes a visual mark.
+**Keep the original PDF** if you need its links, interactive fields or digital signatures. Editing an imported PDF starts with page images. A signature you draw in the editor becomes a visual mark.
 
 ```mermaid
 flowchart TD
@@ -44,6 +44,21 @@ flowchart TD
 
 [PDF import](app/src/main/java/com/majkeylab/scanit/PdfImport.kt) prepares the pages. The [editor canvas](app/src/main/java/com/majkeylab/scanit/DocumentEditorCanvas.kt) handles marks on top of them.
 
+## v3.0.0 Searchable PDFs, faster processing
+
+Scans are now searchable. SeliaScan reads each page on your device and adds the
+words to the PDF as an invisible layer, so any PDF viewer can find and copy
+them. Recognition can miss accents and handwriting, so check important text.
+Redacted copies are read again after the black areas are burned in, and covered
+words are not included. **Settings → General → Searchable PDF** turns this off.
+
+PDF size goals first lower image quality and only then resolution. Smart cleanup
+stores black-and-white pages without JPEG artifacts in a much smaller file.
+
+Filters use all processor cores and give exactly the same pixels as before. The
+result opens as soon as the document is ready, while automatic saving finishes.
+See the [measurements](CHANGELOG.md#measured-on-300).
+
 ## v2.1.0 Document editor
 
 Add notes and drawings to scans and imported PDF copies.
@@ -60,8 +75,8 @@ page. **Undo** and **Redo** change pending annotations. Two fingers pan and zoom
 and apply it together with any pending annotations.
 
 **Save copy** creates a new document with edits flattened into page images.
-The original stays unchanged. PDF import loses selectable text, links, form
-fields and digital signatures. Added signatures and stamps are visual marks
+The original stays unchanged. PDF import loses links, form fields and digital
+signatures. Since 3.0.0 the edited copy gets a new recognized text layer. Added signatures and stamps are visual marks
 only, not digital signatures or proof of identity or document integrity.
 
 Both editions remain free, with all tools unlocked and no ads or Premium.
@@ -328,6 +343,7 @@ source, release artifacts, and real-device workflows.
 - Lazy page thumbnails for browsing multi-page results without decoding every page at once.
 - Google's review editor provides page previews, crop and rotate, and Original, Auto, Color, Grayscale, Black and white, and Shadows filters before SeliaScan creates the result.
 - Automatic orientation correction from reliable text-line angles; ambiguous pages keep the scanner orientation.
+- Searchable PDFs with an invisible, on-device recognized text layer that can be turned off.
 - Measured PDF size goals of Original, 200 KB, 500 KB, 1 MB, 5 MB, 10 MB, 20 MB, or a custom 1 KB–500 MB target; SeliaScan reports the actual size when a readable result cannot meet the selected goal.
 - Recent scans dashboard for up to eight bounded temporary working copies.
 - Automatic PDF and Gallery saving, each configurable in Settings.

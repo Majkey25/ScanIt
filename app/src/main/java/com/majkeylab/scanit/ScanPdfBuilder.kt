@@ -8,7 +8,7 @@ import java.util.concurrent.CancellationException
 
 internal data class ScanPdfBuildPage(
     val longestEdge: Int,
-    val renderJpeg: (workingDirectory: File, sampleMultiplier: Int) -> JpegPdfPage,
+    val renderJpeg: (workingDirectory: File, profile: PdfProfile) -> JpegPdfPage,
     val createBitonal: (JpegPdfPage) -> BitonalPdfPage,
 )
 
@@ -18,6 +18,7 @@ internal data class ScanPdfBuildResult(
     val targetMet: Boolean,
     val sampleMultiplier: Int,
     val encoding: PdfEncoding,
+    val jpegQuality: Int? = null,
 )
 
 internal fun buildScanPdf(
@@ -26,6 +27,7 @@ internal fun buildScanPdf(
     target: PdfSizeTarget,
     bitonalEligible: Boolean,
     isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted },
+    pageWords: List<List<OcrElement>> = emptyList(),
 ): ScanPdfBuildResult {
     require(pages.isNotEmpty() && pages.all { it.longestEdge > 0 }) {
         "PDF build pages must have positive dimensions"
@@ -43,45 +45,59 @@ internal fun buildScanPdf(
     var failure: Throwable? = null
     try {
         throwIfPdfBuildCancelled(isCancelled)
-        val multipliers =
-            if (target == PdfSizeTarget.Original) {
-                listOf(1)
-            } else {
-                pdfSampleMultipliers(pages.map(ScanPdfBuildPage::longestEdge))
-            }
+        val profiles =
+            pdfProfiles(target, pages.map(ScanPdfBuildPage::longestEdge), bitonalEligible)
+        var originalBytes: Long? = null
         var selected: ScanPdfCandidate? = null
-        for (sampleMultiplier in multipliers) {
+        for ((step, profile) in profiles.withIndex()) {
+            if (
+                step < profiles.lastIndex &&
+                    !pdfProfileIsWorthTrying(profile, originalBytes, target)
+            ) {
+                continue
+            }
             throwIfPdfBuildCancelled(isCancelled)
-            val profileDirectory = File(workingDirectory, "profile-$sampleMultiplier")
+            val profileDirectory = File(workingDirectory, "profile-$step")
             check(profileDirectory.mkdir()) { "PDF profile directory could not be created" }
             var profileFailure: Throwable? = null
             try {
                 val renderedPages =
-                    pages.map { page ->
+                    mapPages(pages.size) { index ->
+                        val page = pages[index]
                         throwIfPdfBuildCancelled(isCancelled)
-                        val pageMultiplier =
-                            legiblePdfSampleMultiplier(page.longestEdge, sampleMultiplier)
-                        page.renderJpeg(profileDirectory, pageMultiplier)
+                        page.renderJpeg(
+                            profileDirectory,
+                            profile.copy(
+                                sampleMultiplier =
+                                    legiblePdfSampleMultiplier(
+                                        page.longestEdge,
+                                        profile.sampleMultiplier,
+                                    ),
+                            ),
+                        )
                     }
                 val jpeg = File(profileDirectory, "jpeg.pdf")
-                JpegPdfWriter.write(jpeg, renderedPages, isCancelled)
+                JpegPdfWriter.write(jpeg, renderedPages, isCancelled, pageWords)
                 throwIfPdfBuildCancelled(isCancelled)
                 val bitonal =
                     if (bitonalEligible) {
-                        writeBitonalCandidate(profileDirectory, renderedPages, pages, isCancelled)
+                        writeBitonalCandidate(
+                            profileDirectory, renderedPages, pages, isCancelled, pageWords,
+                        )
                     } else {
                         null
                     }
                 val encoding = selectPdfEncoding(jpeg.length(), bitonal?.length(), bitonalEligible)
                 val chosen = if (encoding == PdfEncoding.Bitonal) requireNotNull(bitonal) else jpeg
                 val candidateBytes = chosen.length()
+                if (originalBytes == null) originalBytes = candidateBytes
                 val targetMet = target.maxBytes?.let { candidateBytes <= it } ?: true
                 if (selected == null || candidateBytes < selected.bytes) {
-                    val retained = File(workingDirectory, "candidate-$sampleMultiplier.pdf")
+                    val retained = File(workingDirectory, "candidate-$step.pdf")
                     publishStagedFileNoReplace(chosen.toPath(), retained.toPath())
                     val previous = selected
                     selected =
-                        ScanPdfCandidate(sampleMultiplier, candidateBytes, encoding, retained)
+                        ScanPdfCandidate(profile, candidateBytes, encoding, retained)
                     if (previous != null && previous.file.exists() && !previous.file.delete()) {
                         throw IOException("Previous PDF candidate could not be deleted")
                     }
@@ -110,8 +126,9 @@ internal fun buildScanPdf(
             bytes = destination.length(),
             target = target,
             targetMet = target.maxBytes?.let { completed.bytes <= it } ?: true,
-            sampleMultiplier = completed.sampleMultiplier,
+            sampleMultiplier = completed.profile.sampleMultiplier,
             encoding = completed.encoding,
+            jpegQuality = completed.profile.jpegQuality,
         )
     } catch (throwable: Throwable) {
         failure = throwable
@@ -139,6 +156,7 @@ private fun writeBitonalCandidate(
     renderedPages: List<JpegPdfPage>,
     pages: List<ScanPdfBuildPage>,
     isCancelled: () -> Boolean,
+    pageWords: List<List<OcrElement>>,
 ): File? {
     if (renderedPages.any { it.width.toLong() * it.height > MAX_BITONAL_PAGE_PIXELS }) {
         return null
@@ -151,7 +169,7 @@ private fun writeBitonalCandidate(
                 pages[index].createBitonal(page)
             }
         throwIfPdfBuildCancelled(isCancelled)
-        BitonalPdfWriter.write(bitonal, bitonalPages, isCancelled)
+        BitonalPdfWriter.write(bitonal, bitonalPages, isCancelled, pageWords)
         bitonal
     } catch (failure: CancellationException) {
         throw failure
@@ -191,7 +209,7 @@ private fun throwIfPdfBuildCancelled(isCancelled: () -> Boolean) {
 }
 
 private data class ScanPdfCandidate(
-    val sampleMultiplier: Int,
+    val profile: PdfProfile,
     val bytes: Long,
     val encoding: PdfEncoding,
     val file: File,

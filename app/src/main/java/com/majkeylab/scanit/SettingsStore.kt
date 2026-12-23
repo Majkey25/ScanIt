@@ -26,6 +26,7 @@ private const val KEY_APPEARANCE_BLACK_WHITE_INTENSITY = "appearance_black_white
 private const val KEY_APPEARANCE_WHITEBOARD_INTENSITY = "appearance_whiteboard_intensity"
 private const val KEY_APPEARANCE_SHADOWS = "appearance_shadows"
 private const val KEY_PDF_SIZE_TARGET = "pdf_size_target"
+private const val KEY_SEARCHABLE_PDF = "searchable_pdf"
 private const val KEY_OCR_SCRIPT = "ocr_script"
 private const val KEY_READ_ALOUD_LANGUAGE = "read_aloud_language"
 private const val KEY_APP_APPEARANCE = "app_appearance"
@@ -296,6 +297,9 @@ internal class SettingsStore(
                         preferences.getString(KEY_PDF_SIZE_TARGET, null)
                     },
                 ),
+            searchablePdf = readPreferenceOrDefault(defaults.searchablePdf) {
+                preferences.getBoolean(KEY_SEARCHABLE_PDF, defaults.searchablePdf)
+            },
             ocrScript =
                 ocrScriptForWireValue(
                     readPreferenceOrDefault<String?>(null) {
@@ -612,6 +616,7 @@ private fun SharedPreferences.Editor.putSettings(
         .putBoolean(KEY_DELETE_IMAGES_AFTER_SHARE, settings.deleteImagesAfterShare)
         .putAppearance(settings.appearance)
         .putString(KEY_PDF_SIZE_TARGET, settings.pdfSizeTarget.wireValue)
+        .putBoolean(KEY_SEARCHABLE_PDF, settings.searchablePdf)
         .putString(KEY_OCR_SCRIPT, settings.ocrScript.wireValue)
         .putString(KEY_READ_ALOUD_LANGUAGE, settings.readAloudLanguage.wireValue)
         .putString(KEY_APP_APPEARANCE, encodeAppAppearance(settings.appAppearance))

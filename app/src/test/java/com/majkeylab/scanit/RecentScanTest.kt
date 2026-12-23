@@ -1666,12 +1666,13 @@ class RecentScanTest {
             val pages = listOf(page("CURRENT_RENDERED"), page("WHITEBOARD_RENDERED"))
             val dimensions = List(2) { JpegDimensions(4_000, 3_000) }
             val samples = mutableListOf<Pair<String, Int>>()
-            val renderer: (File, File, Int) -> RenderedJpeg = { source, destination, sample ->
+            val renderer: (File, File, PdfProfile) -> RenderedJpeg = { source, destination, profile ->
+                val sample = profile.sampleMultiplier
                 samples += source.nameWithoutExtension to sample
                 destination.outputStream().use { output ->
                     output.write(byteArrayOf(0xff.toByte(), 0xd8.toByte()))
                     output.write("${source.nameWithoutExtension}_S$sample".toByteArray())
-                    output.write(ByteArray(1_000) { 0x42 })
+                    output.write(ByteArray(if (sample == 1) 140_000 else 1_000) { 0x42 })
                     output.write(byteArrayOf(0xff.toByte(), 0xd9.toByte()))
                 }
                 RenderedJpeg(2_000, 1_500, sample, destination.length())
@@ -1708,12 +1709,9 @@ class RecentScanTest {
             assertEquals(2, initial.sampleMultiplier)
             assertEquals(2, replacement.sampleMultiplier)
             assertEquals(
-                listOf(
-                    "CURRENT_RENDERED" to 2,
-                    "WHITEBOARD_RENDERED" to 2,
-                    "CURRENT_RENDERED" to 2,
-                    "WHITEBOARD_RENDERED" to 2,
-                ),
+                List(2) { listOf(1, 1, 2) }.flatten().flatMap { sample ->
+                    listOf("CURRENT_RENDERED" to sample, "WHITEBOARD_RENDERED" to sample)
+                },
                 samples,
             )
             listOf(initialPdf, replacementPdf).forEach { pdf ->

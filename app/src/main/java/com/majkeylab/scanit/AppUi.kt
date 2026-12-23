@@ -79,6 +79,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -340,7 +341,7 @@ internal fun ScanItApp(
         } else {
             when (state) {
                 ScreenState.Ready -> ProcessingScreen(stringResource(R.string.opening_scanner))
-                is ScreenState.Processing -> ProcessingScreen(state.message.resolve())
+                is ScreenState.Processing -> ProcessingScreen(state.message.resolve(), state.pageProgress)
                 is ScreenState.Failure ->
                     FailureScreen(
                         message = state.message.resolve(),
@@ -421,7 +422,7 @@ internal fun ScanItApp(
 }
 
 @Composable
-private fun ProcessingScreen(message: String) {
+private fun ProcessingScreen(message: String, pageProgress: Pair<Int, Int>? = null) {
     Scaffold(contentWindowInsets = WindowInsets.safeDrawing) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
@@ -431,6 +432,14 @@ private fun ProcessingScreen(message: String) {
             CircularProgressIndicator()
             Spacer(Modifier.height(20.dp))
             Text(message, style = MaterialTheme.typography.bodyLarge)
+            pageProgress?.let { (page, pageCount) ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    stringResource(R.string.page_position_short, page, pageCount),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -601,12 +610,21 @@ private fun ResultScreen(
                 }
             }
             item {
-                Text(
-                    text = pagePosition,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(pagePosition, style = MaterialTheme.typography.titleMedium)
+                    if (result.outputSaveInProgress) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Text(
+                            stringResource(R.string.saving_document),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
+                }
             }
             item {
                 if (stackSecondaryActions) {
@@ -915,10 +933,25 @@ private fun ResultPagerPage(
     onLoadPreview: suspend (File, Int) -> Bitmap?,
 ) {
     val isSelected = pageIndex == selectedPageIndex
-    val ownedPreview =
-        if (isSelected) null else ownedResultPreview(page, 1024, onLoadPreview)
-    val preview = if (isSelected) selectedPreview else ownedPreview?.bitmap
-    val loading = if (isSelected) selectedPreviewLoading else ownedPreview?.loading == true
+    val current = selectedPreview.takeIf { isSelected }
+    // A swipe changes the selected page. Keep the bitmap on screen until its replacement is ready.
+    var shown by remember(page) { mutableStateOf<Bitmap?>(null) }
+    var loadFailed by remember(page) { mutableStateOf(false) }
+    if (current != null) SideEffect { shown = current }
+    LaunchedEffect(page, isSelected) {
+        if (isSelected || shown != null) return@LaunchedEffect
+        shown =
+            try {
+                onLoadPreview(page, 1024)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                null
+            }
+        loadFailed = shown == null
+    }
+    val preview = current ?: shown
+    val loading = preview == null && if (isSelected) selectedPreviewLoading else !loadFailed
     val pageDescription = stringResource(R.string.page_position, pageIndex + 1, pageCount)
     Surface(
         onClick = onOpenFullscreen,
@@ -959,9 +992,15 @@ private fun FullscreenPreviewDialog(
     val page = pages.getOrNull(pageIndex)
     val preview = ownedResultPreview(page, 2048, onLoadPreview)
     var scale by remember(page) { mutableFloatStateOf(1f) }
+    // Small print needs full resolution, but only once the reader zooms in and memory allows it.
+    var zoomedIn by remember(page) { mutableStateOf(false) }
+    if (scale >= SHARP_ZOOM_SCALE && maxParallelPages > 1) SideEffect { zoomedIn = true }
+    val sharpPreview =
+        ownedResultPreview(page.takeIf { zoomedIn }, MAX_RESULT_PREVIEW_SIZE, onLoadPreview)
+    val shownBitmap = sharpPreview.bitmap ?: preview.bitmap
     var offset by remember(page) { mutableStateOf(Offset.Zero) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
-    val bitmapSize = preview.bitmap?.let { IntSize(it.width, it.height) } ?: IntSize.Zero
+    val bitmapSize = shownBitmap?.let { IntSize(it.width, it.height) } ?: IntSize.Zero
     LaunchedEffect(viewportSize, bitmapSize) {
         offset = clampFullscreenOffset(offset, viewportSize, bitmapSize, scale)
     }
@@ -1017,11 +1056,11 @@ private fun FullscreenPreviewDialog(
                 ) {
                     if (preview.loading) {
                         CircularProgressIndicator()
-                    } else if (preview.bitmap == null) {
+                    } else if (shownBitmap == null) {
                         Text(stringResource(R.string.preview_unavailable))
                     } else {
                         Image(
-                            bitmap = preview.bitmap.asImageBitmap(),
+                            bitmap = shownBitmap.asImageBitmap(),
                             contentDescription = pagePosition,
                             modifier =
                                 Modifier.fillMaxSize()
@@ -1065,6 +1104,8 @@ private fun FullscreenPreviewDialog(
         }
     }
 }
+
+private const val SHARP_ZOOM_SCALE = 1.5f
 
 private data class BitmapPreviewState(
     val bitmap: Bitmap? = null,
@@ -3611,6 +3652,7 @@ private fun SettingsScreen(
     var pdfSizeTargetWire by rememberSaveable {
         mutableStateOf(settings.pdfSizeTarget.wireValue)
     }
+    var searchablePdf by rememberSaveable { mutableStateOf(settings.searchablePdf) }
     var ocrScriptWire by rememberSaveable { mutableStateOf(settings.ocrScript.wireValue) }
     var readAloudLanguageWire by rememberSaveable {
         mutableStateOf(settings.readAloudLanguage.wireValue)
@@ -3662,6 +3704,7 @@ private fun SettingsScreen(
         deleteImagesAfterShare = settings.deleteImagesAfterShare
         pdfTreeUri = settings.pdfTreeUri
         pdfSizeTargetWire = settings.pdfSizeTarget.wireValue
+        searchablePdf = settings.searchablePdf
         ocrScriptWire = settings.ocrScript.wireValue
         readAloudLanguageWire = settings.readAloudLanguage.wireValue
         appAppearance = settings.appAppearance
@@ -3685,6 +3728,7 @@ private fun SettingsScreen(
                             deleteImagesAfterShare = deleteImagesAfterShare,
                             appearance = settings.appearance,
                             pdfSizeTarget = parsePdfSizeTarget(pdfSizeTargetWire),
+                            searchablePdf = searchablePdf,
                             ocrScript = ocrScriptForWireValue(ocrScriptWire),
                             readAloudLanguage =
                                 readAloudLanguageForWireValue(readAloudLanguageWire),
@@ -3915,6 +3959,22 @@ private fun SettingsScreen(
             item {
                 Text(
                     stringResource(R.string.pdf_size_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            item {
+                SettingsSwitch(
+                    label = stringResource(R.string.searchable_pdf),
+                    iconRes = R.drawable.ic_action_find_text,
+                    checked = searchablePdf,
+                    onCheckedChange = {
+                        searchablePdf = it
+                        persistSettings()
+                    },
+                )
+                Text(
+                    stringResource(R.string.searchable_pdf_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

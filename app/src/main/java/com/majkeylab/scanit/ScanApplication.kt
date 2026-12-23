@@ -1,5 +1,6 @@
 package com.majkeylab.scanit
 
+import android.app.ActivityManager
 import android.app.Application
 import android.os.Process
 import java.io.File
@@ -22,6 +23,10 @@ class ScanApplication : Application() {
             }
         }
         scanCacheBudget = ScanCacheBudget(cacheDir)
+        getSystemService(ActivityManager::class.java)?.let { manager ->
+            val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+            maxParallelPages = parallelPagesForMemory(memory.totalMem, manager.isLowRamDevice)
+        }
     }
 }
 

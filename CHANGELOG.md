@@ -1,5 +1,23 @@
 # Changelog
 
+## [3.0.0] - 2026-12-23
+
+### New
+* Searchable PDF. Every page gets an invisible text layer, so you can search a scan and copy text from it in any PDF viewer. Recognition runs on the device. Turn it off in **Settings → General**.
+* PDF size goals now lower JPEG quality in steps before they lower resolution. Documents land closer to the chosen size and small print stays readable.
+* The full-screen preview loads the page at full resolution when you zoom in.
+
+### Faster
+* Smart cleanup and the other local filters use all processor cores. Their output is identical to 2.1.2, pixel for pixel.
+* Pages of one document are rendered at the same time when the device has enough memory.
+* The result appears as soon as the document is ready. Automatic saving continues on that screen.
+* One recognition pass per page now serves page rotation, the text layer and Document Actions, so extracting text from a new scan no longer reads the pages again.
+
+### Fixed
+* Smart cleanup of a whole document stores black-and-white pages without JPEG compression. The PDF is many times smaller and its text has clean edges.
+* Swiping between pages no longer replaces a loaded preview with a spinner.
+* Document Actions keep words that touch the page edge.
+
 ## [2.0.1] - 2026-10-31
 
 * JPEG output verification decodes a bounded preview instead of a second full-resolution bitmap. Header dimensions and JPEG format are still checked before publication.

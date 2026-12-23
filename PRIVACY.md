@@ -30,6 +30,11 @@ lifetime Premium for the current Google Play account. SeliaScan does not receive
 payment-card details, does not log purchase tokens, and does not persist a local
 Premium entitlement. A confirmed purchase removes ads and unlocks all features.
 
+With Searchable PDF turned on, the recognized words are stored in the PDF as an
+invisible text layer, so anyone who receives that PDF can search and copy them.
+The words come from the finished page image. Turn the option off in Settings to
+create PDFs without a text layer.
+
 Temporary scan working copies are kept in a bounded app-private cache. Durable
 PDFs and images are stored only according to the user's settings and actions.
 SeliaScan deletes exact tracked outputs only after explicit Recent-screen
@@ -58,4 +63,4 @@ Do not send private documents or credentials.
 The maintainer is Matěj Teplý, publishing as Majkey. For support-data rights,
 retention and provider details, use the canonical policy linked above.
 
-Last updated: 2026-09-08.
+Last updated: 2026-12-23.

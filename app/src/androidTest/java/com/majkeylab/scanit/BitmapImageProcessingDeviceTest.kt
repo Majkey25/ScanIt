@@ -39,7 +39,7 @@ class BitmapImageProcessingDeviceTest {
             withDocumentActionOwner { release.await() }
         }
         val orientation = launch(start = CoroutineStart.UNDISPATCHED) {
-            DocumentOrientationProcessor().detect(listOf(source))
+            PageTextRecognizer().recognizeAvailable(listOf(source), OcrScript.Latin)
         }
         try {
             assertFalse(orientation.isCompleted)
@@ -56,69 +56,7 @@ class BitmapImageProcessingDeviceTest {
     }
 
     @Test
-    fun rgb565DecoderResultWithinOrientationBoundsIsAccepted() {
-        val source = createSource()
-        val options = BitmapFactory.Options().apply {
-            inPreferredConfig = Bitmap.Config.RGB_565
-            inScaled = false
-        }
-        val bitmap = requireNotNull(BitmapFactory.decodeFile(source.path, options))
-        try {
-            assertEquals(Bitmap.Config.RGB_565, bitmap.config)
-            assertEquals(256 * 256 * 2, bitmap.byteCount)
-            requireOrientationAnalysisBounds(bitmap.width, bitmap.height, bitmap.allocationByteCount.toLong())
-        } finally {
-            bitmap.recycle()
-        }
-    }
-
-    @Test
-    fun decoderReuseRejectsRetainedAllocationDespiteSmallDecodedPixels() {
-        val source = createSource()
-        val reusable = Bitmap.createBitmap(1536, 1536, Bitmap.Config.RGB_565)
-        val initialAllocation = reusable.allocationByteCount
-        var decoded: Bitmap? = null
-        try {
-            val options = BitmapFactory.Options().apply {
-                inBitmap = reusable
-                inMutable = true
-                inPreferredConfig = Bitmap.Config.RGB_565
-                inScaled = false
-            }
-            val bitmap = requireNotNull(BitmapFactory.decodeFile(source.path, options))
-            decoded = bitmap
-            assertSame(reusable, bitmap)
-            assertEquals(256, bitmap.width)
-            assertEquals(256, bitmap.height)
-            assertEquals(initialAllocation, bitmap.allocationByteCount)
-            assertTrue(bitmap.byteCount <= MAX_ORIENTATION_ANALYSIS_PIXELS * 4L)
-            assertTrue(bitmap.allocationByteCount > MAX_ORIENTATION_ANALYSIS_PIXELS * 4L)
-            assertThrows(IOException::class.java) {
-                requireOrientationAnalysisBounds(bitmap.width, bitmap.height, bitmap.allocationByteCount.toLong())
-            }
-        } finally {
-            decoded?.takeUnless(Bitmap::isRecycled)?.recycle()
-            if (!reusable.isRecycled) reusable.recycle()
-        }
-    }
-
-    @Test
-    fun wideColorBitmapExceedsByteBoundBeforePixelBound() {
-        val bitmap = Bitmap.createBitmap(768, 768, Bitmap.Config.RGBA_F16)
-        try {
-            assertEquals(Bitmap.Config.RGBA_F16, bitmap.config)
-            assertTrue(bitmap.width.toLong() * bitmap.height <= MAX_ORIENTATION_ANALYSIS_PIXELS)
-            assertTrue(bitmap.allocationByteCount > MAX_ORIENTATION_ANALYSIS_PIXELS * 4L)
-            assertThrows(IOException::class.java) {
-                requireOrientationAnalysisBounds(bitmap.width, bitmap.height, bitmap.allocationByteCount.toLong())
-            }
-        } finally {
-            bitmap.recycle()
-        }
-    }
-
-    @Test
-    fun twoHundredMegapixelHeaderIsSampledBeforeOrientationPixelAnalysis() {
+    fun twoHundredMegapixelHeaderIsSampledBeforeTextRecognition() {
         val source = createSource()
         val bytes = source.readBytes()
         val frame = (0 until bytes.size - 8).first { index ->
@@ -137,18 +75,12 @@ class BitmapImageProcessingDeviceTest {
         assertEquals(12_288, bounds.outHeight)
         assertEquals("image/jpeg", bounds.outMimeType)
         assertTrue(validOriginalImageDimensions(bounds.outWidth, bounds.outHeight))
-        val sample = documentOrientationSampleSize(bounds.outWidth, bounds.outHeight)
-        assertEquals(16, sample)
-        assertEquals(8, documentActionSampleSize(bounds.outWidth, bounds.outHeight))
-        val width = sampledDimensionUpperBound(bounds.outWidth, sample)
-        val height = sampledDimensionUpperBound(bounds.outHeight, sample)
-        assertEquals(1024, width)
-        assertEquals(768, height)
-        requireOrientationAnalysisBounds(width, height, width.toLong() * height * 2L)
-        requireOrientationAnalysisBounds(width, height, width.toLong() * height * 4L)
-        assertThrows(IOException::class.java) {
-            requireOrientationAnalysisBounds(bounds.outWidth, bounds.outHeight, 131_072L)
-        }
+        val sample = documentActionSampleSize(bounds.outWidth, bounds.outHeight)
+        assertEquals(8, sample)
+        assertTrue(
+            sampledDimensionUpperBound(bounds.outWidth, sample).toLong() *
+                sampledDimensionUpperBound(bounds.outHeight, sample) <= MAX_IMAGE_EXPORT_PIXELS,
+        )
     }
 
     @Test
@@ -283,7 +215,6 @@ class BitmapImageProcessingDeviceTest {
         assertNull(BitmapFactory.decodeFile(source.path, bounds))
         assertEquals(16_384, bounds.outWidth)
         assertEquals(12_288, bounds.outHeight)
-        assertEquals(16, documentOrientationSampleSize(bounds.outWidth, bounds.outHeight))
         assertEquals(8, documentActionSampleSize(bounds.outWidth, bounds.outHeight))
 
         for (sample in listOf(16, 8)) {
@@ -299,9 +230,6 @@ class BitmapImageProcessingDeviceTest {
                 assertEquals(16_384 / sample, bitmap.width)
                 assertEquals(12_288 / sample, bitmap.height)
                 assertTrue(bitmap.allocationByteCount.toLong() in 1..bitmap.width.toLong() * bitmap.height * 4L)
-                if (sample == 16) {
-                    requireOrientationAnalysisBounds(bitmap.width, bitmap.height, bitmap.allocationByteCount.toLong())
-                }
                 assertGrayFixturePixels(bitmap)
             } finally {
                 bitmap.recycle()

@@ -6,7 +6,7 @@
     <string name="open_file">Open file</string>
     <string name="pdf_to_images">PDF to images</string>
     <string name="images_to_pdf">Images to PDF</string>
-    <string name="document_import_hint">Originals stay unchanged. Imported PDFs become flattened scan pages without selectable text or links. Open file does not save automatically; conversions save only the chosen format.</string>
+    <string name="document_import_hint">Originals stay unchanged. Imported PDFs become page images without links or form fields. Open file does not save automatically; conversions save only the chosen format.</string>
     <string name="opening_file">Opening file…</string>
     <string name="file_import_failed">Could not open this file. Choose a valid PDF or image.</string>
     <string name="file_import_password">This PDF is password protected. Open an unprotected copy.</string>
@@ -166,6 +166,8 @@
     <string name="pdf_size_custom_hint">Use 1–500,000 KB or 1–500 MB.</string>
     <string name="save">Save</string>
     <string name="pdf_size_hint">Size limits use measured, readable versions. If a limit cannot be reached, SeliaScan keeps the smallest readable PDF and shows its actual size.</string>
+    <string name="searchable_pdf">Searchable PDF</string>
+    <string name="searchable_pdf_hint">Adds recognized text to the PDF so you can search and copy it. Text is read on this device.</string>
 
     <string name="choose_language">Choose language</string>
     <string name="language_system">System default</string>

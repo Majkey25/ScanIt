@@ -443,29 +443,33 @@ internal fun localShadowBackgroundAt(
     width: Int,
     height: Int,
 ): Int {
-    val left = tileCoordinate(x, width, columns)
     val top = tileCoordinate(y, height, rows)
-    val right = minOf(left + 1, columns - 1)
-    val bottom = minOf(top + 1, rows - 1)
-    val xStart = (left.toLong() * width / columns).toInt()
-    val xEnd = ((left + 1L) * width / columns).toInt().coerceAtLeast(xStart + 1)
-    val yStart = (top.toLong() * height / rows).toInt()
-    val yEnd = ((top + 1L) * height / rows).toInt().coerceAtLeast(yStart + 1)
-    val topBackground =
-        interpolate(
-            backgrounds[top * columns + left],
-            backgrounds[top * columns + right],
-            x - xStart,
-            xEnd - xStart,
-        )
-    val bottomBackground =
-        interpolate(
-            backgrounds[bottom * columns + left],
-            backgrounds[bottom * columns + right],
-            x - xStart,
-            xEnd - xStart,
-        )
-    return interpolate(topBackground, bottomBackground, y - yStart, yEnd - yStart)
+    val start = tileStart(top, height, rows)
+    val end = tileStart(top + 1, height, rows).coerceAtLeast(start + 1)
+    return interpolate(
+        localShadowRowBackground(backgrounds, columns, top, x, width),
+        localShadowRowBackground(backgrounds, columns, minOf(top + 1, rows - 1), x, width),
+        y - start,
+        end - start,
+    )
+}
+
+internal fun localShadowRowBackground(
+    backgrounds: IntArray,
+    columns: Int,
+    tileRow: Int,
+    x: Int,
+    width: Int,
+): Int {
+    val left = tileCoordinate(x, width, columns)
+    val start = tileStart(left, width, columns)
+    val end = tileStart(left + 1, width, columns).coerceAtLeast(start + 1)
+    return interpolate(
+        backgrounds[tileRow * columns + left],
+        backgrounds[tileRow * columns + minOf(left + 1, columns - 1)],
+        x - start,
+        end - start,
+    )
 }
 
 internal fun localShadowTileIndex(
@@ -484,8 +488,11 @@ internal fun correctShadowLuma(value: Int, background: Int, strength: Int): Int 
     return (value + (normalized - value) * strength / 100).coerceIn(0, 255)
 }
 
-private fun tileCoordinate(position: Int, size: Int, tileCount: Int): Int =
+internal fun tileCoordinate(position: Int, size: Int, tileCount: Int): Int =
     (position.toLong() * tileCount / size).toInt()
+
+internal fun tileStart(tile: Int, size: Int, tileCount: Int): Int =
+    (tile.toLong() * size / tileCount).toInt()
 
 private fun interpolate(start: Int, end: Int, numerator: Int, denominator: Int): Int =
     ((start.toLong() * (denominator - numerator) + end.toLong() * numerator + denominator / 2) /
@@ -507,7 +514,7 @@ private fun naturalContrastLuma(value: Int): Int =
 
 private fun lightTextLuma(value: Int): Int = value + (255 - value) / 2
 
-private fun whiteboardThreshold(value: Int): Int = value * 3 / 4
+internal fun whiteboardThreshold(value: Int): Int = value * 3 / 4
 
 private fun scaleColorToLuma(pixel: Int, sourceLuma: Int, targetLuma: Int): Int {
     if (sourceLuma == targetLuma) return pixel
