@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f7fb">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>SeliaScan Web</title>
+  <link rel="icon" href="./icon.png">
+  <link rel="apple-touch-icon" href="./icon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="frame"><div class="brand"><img src="./icon.png" alt="" width="34" height="34">SeliaScan</div><span class="local">On this device</span></header>
+  <main class="frame">
+    <h1>Scan to PDF</h1>
+    <p class="intro">Add photos, arrange your pages, and save one PDF.</p>
+    <div class="actions">
+      <button id="take" class="primary" type="button">Take photo</button>
+      <button id="choose" type="button">Choose images</button>
+      <input id="camera" type="file" accept="image/*" capture="environment" hidden>
+      <input id="files" type="file" accept="image/*" multiple hidden>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
+    <div class="section"><h2>Pages</h2><span id="count" aria-live="polite">0 pages</span></div>
+    <div id="empty"><svg width="42" height="42" viewBox="0 0 42 42" aria-hidden="true"><path d="M12 5h12l8 8v22H12z M24 5v8h8 M17 20h10 M17 26h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg><strong>No pages yet</strong><p>Take a photo or choose images to get started.</p></div>
+    <ol id="pages"></ol>
+    <section class="export" aria-labelledby="export-heading">
+      <h2 id="export-heading">Save your PDF</h2>
+      <div class="export-row"><label for="filename">File name<input id="filename" maxlength="80" value="SeliaScan" autocomplete="off"></label><button id="save" class="primary" type="button" disabled>Save PDF</button><button id="share" type="button" hidden disabled>Share PDF</button></div>
+      <p>Photos stay on this device. Save your PDF before closing this page.</p>
+    </section>
+  </main>
+  <template id="page">
+    <li class="page">
+      <div class="thumb"><canvas aria-hidden="true"></canvas></div>
+      <div class="page-details">
+        <h3></h3><div class="page-actions">
+          <button type="button" data-action="up" title="Move page earlier">↑</button><button type="button" data-action="down" title="Move page later">↓</button>
+          <button type="button" data-action="rotate">Rotate</button><button type="button" data-action="remove">Remove</button>
+        </div>
+        <details><summary>Crop edges</summary><div class="crop">
+          <label>Top <input aria-label="Crop top" type="range" min="0" max="40" value="0" data-edge="top"></label><label>Right <input aria-label="Crop right" type="range" min="0" max="40" value="0" data-edge="right"></label>
+          <label>Bottom <input aria-label="Crop bottom" type="range" min="0" max="40" value="0" data-edge="bottom"></label><label>Left <input aria-label="Crop left" type="range" min="0" max="40" value="0" data-edge="left"></label>
+        </div></details>
+      </div>
+    </li>
+  </template>
+</body>
+</html>
