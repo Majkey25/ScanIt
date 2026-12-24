@@ -1,4 +1,5 @@
-import { createPdf, emptyCrop, geometry, moved, pdfName } from './document.mjs';
+import { cleanPixels, createPdf, emptyCrop, geometry, moved, pdfName } from './document.mjs';
+import { saveScan, recentScans, loadScan, deleteScan } from './library.mjs';
 
 const $ = id => document.getElementById(id);
 const maxPages = 16;
@@ -7,6 +8,10 @@ const maxFile = 20 * 1024 * 1024;
 let pages = [];
 let busy = false;
 let prepared = null;
+let active = null;
+let savedId = null;
+let dirty = false;
+const qualityPresets = {standard:[1800,.85],compact:[1200,.73],high:[1800,.94]};
 const download = document.createElement('a');
 download.hidden = true;
 download.className = 'download';
@@ -21,6 +26,10 @@ function controls() {
   $('take').disabled = $('choose').disabled = busy || pages.length >= maxPages;
   $('save').disabled = busy || !pages.length;
   $('share').disabled = busy || !prepared;
+  $('keep').disabled = busy || !pages.length;
+  $('new').hidden = !pages.length;
+  $('new').disabled = busy;
+  $('quality').disabled = busy;
   $('share').hidden = !prepared || !navigator.canShare?.({ files: [prepared.file] });
 }
 function clearPrepared() {
@@ -40,14 +49,33 @@ function draw(page, canvas, limit) {
   ctx.translate(g.fullWidth / 2 - g.x, g.fullHeight / 2 - g.y);
   ctx.rotate(page.turns * Math.PI / 2);
   ctx.drawImage(page.image, -page.image.width / 2, -page.image.height / 2);
+  if (page.filter !== 'original') {
+    const pixels = ctx.getImageData(0, 0, g.w, g.h);
+    cleanPixels(pixels.data, page.filter);
+    ctx.putImageData(pixels, 0, 0);
+  }
+}
+function renderPreview() {
+  const page = pages.find(item => item.id === active);
+  $('preview').hidden = $('filters').hidden = !page;
+  if (!page) { $('large').width = $('large').height = 1; return; }
+  draw(page, $('large'), 700);
+  for (const button of $('filters').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.filter === page.filter));
+    button.disabled = busy;
+  }
 }
 function redraw(focus) {
+  if (!pages.some(page => page.id === active)) active = pages[0]?.id ?? null;
   $('count').textContent = pages.length + (pages.length === 1 ? ' page' : ' pages');
   $('empty').hidden = !!pages.length;
   const fragment = document.createDocumentFragment();
   for (const [index, page] of pages.entries()) {
     const row = $('page').content.firstElementChild.cloneNode(true);
     row.dataset.id = page.id;
+    const thumb = row.querySelector('.thumb');
+    thumb.setAttribute('aria-label','Preview page ' + (index + 1));
+    thumb.setAttribute('aria-pressed',String(page.id === active));
     row.querySelector('h3').textContent = 'Page ' + (index + 1);
     draw(page, row.querySelector('canvas'), 180);
     row.querySelector('details').open = page.cropOpen;
@@ -64,6 +92,7 @@ function redraw(focus) {
     fragment.append(row);
   }
   $('pages').replaceChildren(fragment);
+  renderPreview();
   controls();
   if (focus) {
     const row = [...$('pages').children].find(item => item.dataset.id === focus.id);
@@ -96,7 +125,7 @@ async function decode(blob) {
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
     const jpeg = await canvasBlob(canvas, 0.9);
     canvas.width = canvas.height = 1;
-    return createImageBitmap(jpeg);
+    return { image: await createImageBitmap(jpeg), source: jpeg };
   } finally { URL.revokeObjectURL(url); }
 }
 
@@ -109,12 +138,14 @@ async function add(files) {
   for (const file of files.slice(0, available)) {
     if (file.size > maxFile || (file.type && !file.type.startsWith('image/'))) { failures += 1; continue; }
     try {
-      const image = await decode(file);
-      pages.push({ id: crypto.randomUUID(), image, turns: 0, crop: emptyCrop(), cropOpen: false });
+      const { image, source } = await decode(file);
+      const id = crypto.randomUUID();
+      pages.push({ id, image, source, turns: 0, crop: emptyCrop(), cropOpen: false, filter:'original' });
+      active = id;
       added += 1;
     } catch { failures += 1; }
   }
-  if (added) clearPrepared();
+  if (added) { clearPrepared(); dirty = true; }
   busy = false;
   redraw();
   const skipped = failures ? ' Could not read ' + failures + ' image(s). Try JPEG or PNG under 20 MB.' : '';
@@ -136,6 +167,8 @@ $('pages').addEventListener('click', e => {
   const index = pages.findIndex(page => page.id === id);
   const page = pages[index];
   const action = button.dataset.action;
+  if (action === 'select') { active = id; redraw({ id, action }); return; }
+  active = id;
   if (action === 'rotate') {
     page.turns = (page.turns + 1) % 4;
     const { top, right, bottom, left } = page.crop;
@@ -147,6 +180,7 @@ $('pages').addEventListener('click', e => {
     pages.splice(index, 1);
   }
   clearPrepared();
+  dirty = true;
   redraw({ id, action });
 });
 $('pages').addEventListener('input', e => {
@@ -156,10 +190,120 @@ $('pages').addEventListener('input', e => {
   const page = pages.find(item => item.id === row.dataset.id);
   page.crop[slider.dataset.edge] = Number(slider.value);
   draw(page, row.querySelector('canvas'), 180);
+  active = page.id;
+  for (const item of $('pages').children) {
+    item.querySelector('.thumb').setAttribute('aria-pressed',String(item.dataset.id === active));
+  }
+  renderPreview();
+  dirty = true;
   clearPrepared();
   controls();
 });
-$('filename').addEventListener('input', () => { clearPrepared(); controls(); });
+$('filename').addEventListener('input', () => { dirty = Boolean(pages.length); clearPrepared(); controls(); });
+$('quality').addEventListener('change', () => { dirty = Boolean(pages.length); clearPrepared(); controls(); });
+$('filters').addEventListener('click', e => {
+  const button = e.target.closest('[data-filter]');
+  if (!button || busy) return;
+  const page = pages.find(item => item.id === active);
+  if (!page) return;
+  page.filter = button.dataset.filter;
+  dirty = true;
+  clearPrepared();
+  redraw();
+});
+
+async function refreshLibrary() {
+  const date = new Intl.DateTimeFormat(undefined,{dateStyle:'medium'});
+  try {
+    const records = await recentScans();
+    $('library-empty').hidden = Boolean(records.length);
+    const fragment = document.createDocumentFragment();
+    for (const scan of records) {
+      const li = document.createElement('li');
+      const open = document.createElement('button');
+      open.className = 'open-saved';
+      const title = document.createElement('strong');
+      title.textContent = scan.name;
+      const detail = document.createElement('small');
+      detail.textContent = scan.pageCount + (scan.pageCount === 1 ? ' page' : ' pages') + ' · ' + date.format(scan.updated);
+      open.append(title,detail);
+      open.addEventListener('click', () => void restore(scan.id));
+      const remove = document.createElement('button');
+      remove.className = 'remove-saved';
+      remove.textContent = 'Delete';
+      remove.setAttribute('aria-label','Delete saved scan ' + scan.name);
+      remove.addEventListener('click', async () => {
+        if (busy || !confirm('Delete stored copy of “' + scan.name + '”?')) return;
+        try {
+          await deleteScan(scan.id);
+          if (savedId === scan.id) { savedId = null; dirty = Boolean(pages.length); }
+          await refreshLibrary();
+          notice('Saved copy deleted.');
+        } catch { notice('Could not delete the saved scan.',true); }
+      });
+      li.append(open,remove);
+      fragment.append(li);
+    }
+    $('recent').replaceChildren(fragment);
+  } catch {
+    $('library-empty').hidden = false;
+    $('library-empty').textContent = 'Local library is unavailable in this browser. You can still export PDF files.';
+  }
+}
+
+function reset() {
+  for (const page of pages) page.image.close();
+  pages = [];
+  active = savedId = null;
+  dirty = false;
+  clearPrepared();
+  $('filename').value = 'SeliaScan';
+  $('quality').value = 'standard';
+}
+$('new').addEventListener('click', () => {
+  if (busy || (dirty && !confirm('Start a new scan and discard unsaved changes?'))) return;
+  reset();
+  redraw();
+  notice('Ready for a new scan.');
+  $('take').focus();
+});
+async function restore(id) {
+  if (busy || (dirty && !confirm('Open the saved scan and discard unsaved changes?'))) return;
+  busy = true;
+  redraw();
+  const decoded = [];
+  try {
+    const scan = await loadScan(id);
+    if (!scan) throw new Error('Missing scan.');
+    for (const page of scan.pages) decoded.push({...page, image:await createImageBitmap(page.source)});
+    reset();
+    pages = decoded;
+    savedId = scan.id;
+    $('filename').value = scan.name;
+    $('quality').value = qualityPresets[scan.quality] ? scan.quality : 'standard';
+    notice('Saved scan opened.');
+  } catch {
+    for (const page of decoded) page.image.close();
+    notice('Could not open the saved scan.',true);
+  } finally { busy = false; redraw(); }
+}
+$('keep').addEventListener('click', async () => {
+  if (busy || !pages.length) return;
+  busy = true;
+  const name = $('filename').value.trim() || 'SeliaScan';
+  $('filename').disabled = true;
+  redraw();
+  try {
+    const id = savedId ?? crypto.randomUUID();
+    const records = pages.map(({id,source,turns,crop,cropOpen,filter})=>({id,source,turns,crop,cropOpen,filter}));
+    await saveScan({id,name,updated:Date.now(),quality:$('quality').value,pages:records});
+    savedId = id;
+    dirty = false;
+    await refreshLibrary();
+    notice('Saved to this browser’s library.');
+  } catch { notice('Storage unavailable or full. Export a PDF to keep a copy.',true); }
+  finally { $('filename').disabled = false; busy = false; redraw(); }
+});
 
 $('save').addEventListener('click', async () => {
   if (busy || !pages.length) return;
@@ -171,9 +315,10 @@ $('save').addEventListener('click', async () => {
   try {
     const canvas = document.createElement('canvas');
     const pdfPages = [];
+    const [edge, quality] = qualityPresets[$('quality').value];
     for (const page of pages) {
-      draw(page, canvas, maximumEdge);
-      const blob = await canvasBlob(canvas, 0.85);
+      draw(page, canvas, edge);
+      const blob = await canvasBlob(canvas, quality);
       pdfPages.push({ width: canvas.width, height: canvas.height, bytes: new Uint8Array(await blob.arrayBuffer()) });
     }
     canvas.width = canvas.height = 1;
@@ -197,3 +342,4 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => notice('Offline setup is unavailable. You can still scan while this page is open.'));
 }
 redraw();
+void refreshLibrary();

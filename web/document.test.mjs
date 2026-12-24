@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPdf, emptyCrop, geometry, moved, pdfName } from '../docs/app/document.mjs';
+import { cleanPixels, createPdf, emptyCrop, geometry, moved, pdfName } from '../docs/app/document.mjs';
 
 test('move and rotation/crop leave the expected page bounds', () => {
   const pages = ['first', 'second', 'third'];
@@ -33,4 +33,17 @@ test('PDF emits ordered image pages and byte offsets that resolve independently'
   }
   assert.throws(() => createPdf([]), RangeError);
   assert.throws(() => createPdf([{ width: 0, height: 1, bytes }]), TypeError);
+});
+
+test('cleanup tones boost light paper and keep dark marks; original is unchanged', () => {
+  const data = new Uint8ClampedArray([6,6,6,255,200,200,200,155,219,219,219,255,255,255,255,255]);
+  const original = data.slice();
+  cleanPixels(data,'original');
+  assert.deepEqual(data,original);
+  cleanPixels(data,'mono');
+  assert.deepEqual([...data],[0,0,0,255,255,255,255,155,255,255,255,255,255,255,255,255]);
+  cleanPixels(original,'clean');
+  assert.equal(original[0],0);
+  assert.ok(original[4] < original[8] && original[8] < original[12]);
+  assert.equal(original[7],155);
 });

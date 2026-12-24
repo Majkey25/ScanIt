@@ -2,8 +2,8 @@
 
 A separate static progressive web app for the scan → save workflow. It lives under the existing GitHub Pages `docs/app/` path. Android sources, builds, release automation, and the original site and policy pages are unchanged.
 
-- Take a photo with the device's camera picker, or choose multiple images. Reorder, rotate, crop image edges, and save or share one A4 PDF.
-- All image processing and PDF construction run on the device. No account, telemetry, external runtime dependencies or document uploads. The service worker caches only app assets. Pages are held for the current editing session and intentionally aren't persisted; export before leaving.
+- Take a photo with the device's camera picker, or choose multiple images. Reorder, rotate, crop image edges, clean the paper or use black and white, then export or share one A4 PDF. Choose a compact or higher-quality output.
+- All image processing and PDF construction run on the device. No account, telemetry, external runtime dependencies or document uploads. The service worker caches only app assets. Use Save to library to keep editable scans in this browser’s IndexedDB. Unsaved work is session-only. Browser site-data removal, eviction, private browsing, or switching browsers can remove or hide the local library; export important PDFs. The library does not sync.
 - Up to 16 browser-readable images of 20 MiB each, downsampled to a maximum 1800-pixel edge. JPEG/PNG are portable; HEIC depends on the system picker and browser. Export is image-only, no OCR, PDF import, perspective correction or native document editor in this version.
 
 ## Run locally

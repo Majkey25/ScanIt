@@ -1,6 +1,6 @@
 /* Increment version on any shell change. No document or network-response caching. */
-const name = 'seliascan-web-shell-v1';
-const shell = ['./','./index.html','./styles.css','./app.mjs','./document.mjs','./manifest.webmanifest','./icon.png','./icon-192.png'].map(path => new URL(path, self.registration.scope).href);
+const name = 'seliascan-web-shell-v2';
+const shell = ['./','./index.html','./styles.css','./app.mjs','./document.mjs','./library.mjs','./manifest.webmanifest','./icon.png','./icon-192.png'].map(path => new URL(path, self.registration.scope).href);
 self.addEventListener('install', event => event.waitUntil(caches.open(name).then(cache => cache.addAll(shell))));
 self.addEventListener('activate', event => event.waitUntil(
   caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('seliascan-web-shell-') && key !== name).map(key => caches.delete(key))))
