@@ -1,0 +1,15 @@
+{
+  "name": "SeliaScan Web",
+  "short_name": "SeliaScan",
+  "description": "Scan photos to PDF without uploading them.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f7fb",
+  "theme_color": "#f5f7fb",
+  "icons": [
+    {"src":"./icon-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"./icon.png","sizes":"512x512","type":"image/png"}
+  ]
+}
