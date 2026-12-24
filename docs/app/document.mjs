@@ -1,0 +1,72 @@
+const textEncoder = new TextEncoder();
+const a4 = [595.28, 841.89];
+export const emptyCrop = () => ({ top: 0, right: 0, bottom: 0, left: 0 });
+export function moved(items, index, step) {
+  const next = index + step;
+  if (index < 0 || index >= items.length || next < 0 || next >= items.length) return items;
+  const result = items.slice();
+  [result[index], result[next]] = [result[next], result[index]];
+  return result;
+}
+export function geometry(width, height, turns, crop, limit) {
+  const [fullWidth, fullHeight] = turns % 2 ? [height, width] : [width, height];
+  const cw = fullWidth * (1 - (crop.left + crop.right) / 100);
+  const ch = fullHeight * (1 - (crop.top + crop.bottom) / 100);
+  const scale = Math.min(1, limit / Math.max(cw, ch));
+  return { fullWidth, fullHeight, x: fullWidth * crop.left / 100, y: fullHeight * crop.top / 100,
+    w: Math.max(1, Math.round(cw * scale)), h: Math.max(1, Math.round(ch * scale)), scale };
+}
+export function pdfName(value) {
+  const cleaned = value.replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().replace(/\.+$/, '');
+  return (cleaned || 'SeliaScan') + '.pdf';
+}
+export function createPdf(pages) {
+  if (pages.length === 0) throw new RangeError('PDF requires at least one page.');
+  const chunks = [];
+  let length = 0;
+  const offsets = [0];
+  const add = value => {
+    const bytes = typeof value === 'string' ? textEncoder.encode(value) : value;
+    chunks.push(bytes);
+    length += bytes.length;
+  };
+  const object = (number, fn) => {
+    offsets[number] = length;
+    add(number + ' 0 obj\n');
+    fn();
+    add('\nendobj\n');
+  };
+  const stream = (dict, bytes) => {
+    add('<< ' + dict + ' /Length ' + bytes.length + ' >>\nstream\n');
+    add(bytes);
+    add('\nendstream');
+  };
+  const scalar = value => value.toFixed(3);
+  add('%PDF-1.4\n');
+  add(Uint8Array.of(37, 226, 227, 207, 211, 10));
+  object(1, () => add('<< /Type /Catalog /Pages 2 0 R >>'));
+  object(2, () => add('<< /Type /Pages /Count ' + pages.length + ' /Kids [' +
+    pages.map((_, i) => (3 + 3 * i) + ' 0 R').join(' ') + '] >>'));
+  pages.forEach(({ width, height, bytes }, i) => {
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
+        !(bytes instanceof Uint8Array) || bytes[0] !== 255 || bytes[1] !== 216) {
+      throw new TypeError('Expected a JPEG page and positive pixel dimensions.');
+    }
+    const id = 3 + 3 * i;
+    const [paperW, paperH] = width > height ? [...a4].reverse() : a4;
+    const scale = Math.min((paperW - 32) / width, (paperH - 32) / height);
+    const w = width * scale, h = height * scale;
+    const x = (paperW - w) / 2, y = (paperH - h) / 2;
+    object(id, () => add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + paperW + ' ' + paperH +
+      '] /Resources << /XObject << /Im0 ' + (id + 1) + ' 0 R >> >> /Contents ' + (id + 2) + ' 0 R >>'));
+    object(id + 1, () => stream('/Type /XObject /Subtype /Image /Width ' + width + ' /Height ' + height +
+      ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode', bytes));
+    const commands = textEncoder.encode('q\n' + [w, 0, 0, h, x, y].map(scalar).join(' ') + ' cm\n/Im0 Do\nQ\n');
+    object(id + 2, () => stream('', commands));
+  });
+  const start = length;
+  add('xref\n0 ' + offsets.length + '\n0000000000 65535 f \n');
+  for (const offset of offsets.slice(1)) add(String(offset).padStart(10, '0') + ' 00000 n \n');
+  add('trailer\n<< /Size ' + offsets.length + ' /Root 1 0 R >>\nstartxref\n' + start + '\n%%EOF\n');
+  return new Blob(chunks, { type: 'application/pdf' });
+}
