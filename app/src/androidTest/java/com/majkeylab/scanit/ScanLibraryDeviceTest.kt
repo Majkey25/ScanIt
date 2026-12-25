@@ -68,10 +68,13 @@ class ScanLibraryDeviceTest {
     @Test fun aFreshPdfIsReadableThroughAReadOnlyGrantAndInvalidInputIsRejected() = runBlocking {
         val source = File.createTempFile("example", ".pdf", context.cacheDir)
         try {
-            PdfDocument().use { document ->
+            val document = PdfDocument()
+            try {
                 val page = document.startPage(PdfDocument.PageInfo.Builder(100, 100, 1).create())
                 document.finishPage(page)
                 source.outputStream().use(document::writeTo)
+            } finally {
+                document.close()
             }
             val result = prepareScanResult(context, Uri.fromFile(source))
             val uri = requireNotNull(result.data)
