@@ -41,6 +41,8 @@ SeliaScan deletes exact tracked outputs only after explicit Recent-screen
 confirmation. Selecting a sharing app never deletes the saved copy. Android backup
 and device transfer are disabled for app settings and private data.
 
+When you start a scan in SeliaLists and confirm it in the scanner, SeliaScan returns only the new PDF to SeliaLists. Android grants temporary read access to that file. This action does not open your recent scans, add a text layer in SeliaScan or save a separate copy to shared storage. SeliaScan removes its temporary transfer copies older than one hour on the next app start or transfer. SeliaLists manages its own copy.
+
 Sharing, printing, email, external links, and selected storage providers receive
 content only after a user action and apply their own privacy terms.
 Cloud-backed folders and Gallery or backup services configured by the user may

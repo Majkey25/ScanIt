@@ -44,6 +44,20 @@ flowchart TD
 
 [PDF import](app/src/main/java/com/majkeylab/scanit/PdfImport.kt) prepares the pages. The [editor canvas](app/src/main/java/com/majkeylab/scanit/DocumentEditorCanvas.kt) handles marks on top of them.
 
+## v3.1.0 Recent scans and page navigation
+
+In **Recent scans**, search by the recorded PDF or image name or by the original scan ID.
+Sort by date, name or PDF size. Tap the share icon beside a scan to send its PDF.
+The list shows the last recorded exports. Files moved or deleted outside SeliaScan
+can have a different status. Recent previews are still temporary.
+
+On a multi-page scan, choose **All pages** under the preview to jump to a page.
+Open **File details** to inspect image dimensions.
+
+From a compatible version of SeliaLists, start a scan and confirm it to attach the new
+PDF. This shortcut uses the scanner's PDF directly. It skips SeliaScan's own text layer,
+automatic saving and history. Cancel to return without an attachment.
+
 ## v3.0.0 Searchable PDFs, faster processing
 
 Scans are now searchable. SeliaScan reads each page on your device and adds the

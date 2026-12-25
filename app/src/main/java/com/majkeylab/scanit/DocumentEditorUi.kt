@@ -87,19 +87,35 @@ import androidx.compose.ui.viewinterop.AndroidView
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-internal fun DocumentTools(enabled: Boolean, onOpen: (DocumentImportAction) -> Unit) {
+internal fun DocumentTools(
+    enabled: Boolean,
+    onOpen: (DocumentImportAction) -> Unit,
+    onScan: (() -> Unit)? = null,
+) {
     var converting by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.document_tools), style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.fillMaxWidth().semantics { heading() })
+        if (onScan != null) {
+            Button(
+                onClick = onScan,
+                enabled = enabled,
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
+            ) {
+                ActionButtonContent(R.drawable.ic_scan_paper, R.string.new_scan)
+            }
+        }
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = { onOpen(DocumentImportAction.Open) }, enabled = enabled,
+            OutlinedButton(onClick = { onOpen(DocumentImportAction.Open) }, enabled = enabled,
+                shape = MaterialTheme.shapes.large, contentPadding = PaddingValues(horizontal = 8.dp),
                 modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)) {
                 DocumentToolLabel(R.drawable.ic_pdf, R.string.open_pdf)
             }
             OutlinedButton(onClick = { converting = true }, enabled = enabled,
+                shape = MaterialTheme.shapes.large, contentPadding = PaddingValues(horizontal = 8.dp),
                 modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)) {
-                DocumentToolLabel(R.drawable.ic_image, R.string.convert_documents)
+                DocumentToolLabel(R.drawable.ic_convert_files, R.string.convert_documents)
             }
         }
         Text(stringResource(R.string.document_tools_hint), style = MaterialTheme.typography.bodySmall,

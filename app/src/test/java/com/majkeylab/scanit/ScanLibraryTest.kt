@@ -1,0 +1,35 @@
+package com.majkeylab.scanit
+
+import java.io.File
+import java.time.Instant
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ScanLibraryTest {
+    private val first = RecentScan("Scan_1", "Žlutý.pdf", Instant.EPOCH, 4, 800, File("1"), imageName = "Receipt")
+    private val second = RecentScan("Scan_2", "Invoice.pdf", Instant.ofEpochSecond(1), 1, 200, File("2"))
+    private val scans = listOf(first, second)
+
+    @Test fun findsBothExportsAndOriginalNameWithoutChangingIdentities() {
+        for (term in listOf("žlutý ", " RECEIPT", "scan_1")) {
+            assertEquals(listOf(first), scans.visibleScans(term, ScanOrder.Newest))
+        }
+        assertTrue(scans.visibleScans("missing", ScanOrder.Name).isEmpty())
+        assertEquals(scans.reversed(), scans.visibleScans("", ScanOrder.Name))
+        assertEquals(scans.reversed(), scans.visibleScans(" ", ScanOrder.Newest))
+        assertEquals(scans, scans.reversed().visibleScans("", ScanOrder.Largest))
+    }
+
+    @Test fun onlyListsCanRequestANewPdfInRelease() {
+        val lists = "com.majkeylab.sheetset"
+        assertTrue(acceptsScanRequest(SCAN_PDF_ACTION, lists, false))
+        for (caller in listOf(null, "unrelated", "$lists.studioqa", "$lists.debug", "$lists.other")) {
+            assertFalse(acceptsScanRequest(SCAN_PDF_ACTION, caller, false))
+        }
+        assertFalse(acceptsScanRequest(null, lists, false))
+        assertFalse(acceptsScanRequest("android.intent.action.VIEW", lists, true))
+        assertTrue(acceptsScanRequest(SCAN_PDF_ACTION, "$lists.studioqa", true))
+    }
+}
