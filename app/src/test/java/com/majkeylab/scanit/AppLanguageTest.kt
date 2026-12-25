@@ -7,9 +7,9 @@ import org.junit.Test
 
 class AppLanguageTest {
     @Test
-    fun documentActionKeysMatchAcrossAllFiveLocales() {
+    fun documentActionKeysMatchAcrossAllLocales() {
         val repository = File("..").canonicalFile
-        val directories = listOf("values", "values-cs", "values-de", "values-es", "values-zh-rCN")
+        val directories = listOf("values", "values-cs", "values-de", "values-es", "values-zh-rCN", "values-zh-rTW")
         val keyPattern = Regex("""<string name="([^"]+)"""")
         val required =
             setOf(
@@ -50,12 +50,12 @@ class AppLanguageTest {
         assertEquals(AppLanguage.German, appLanguageForTag("de"))
         assertEquals(AppLanguage.Spanish, appLanguageForTag("es"))
         assertEquals(AppLanguage.SimplifiedChinese, appLanguageForTag("zh-Hans"))
+        assertEquals(AppLanguage.TraditionalChinese, appLanguageForTag("zh-Hant"))
     }
 
     @Test
     fun unsupportedLanguageTagFallsBackToSystem() {
         assertEquals(AppLanguage.System, appLanguageForTag("fr"))
-        assertEquals(AppLanguage.System, appLanguageForTag("zh-Hant"))
         assertEquals(AppLanguage.System, appLanguageForTag(""))
     }
 }

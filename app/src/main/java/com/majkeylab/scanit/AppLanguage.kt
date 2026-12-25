@@ -7,6 +7,7 @@ internal enum class AppLanguage(val languageTag: String?) {
     German("de"),
     Spanish("es"),
     SimplifiedChinese("zh-Hans"),
+    TraditionalChinese("zh-Hant"),
 }
 
 internal fun appLanguageForTag(languageTag: String?): AppLanguage =
@@ -40,6 +41,7 @@ internal enum class ReadAloudLanguage(
     German("german", "de"),
     Spanish("spanish", "es"),
     SimplifiedChinese("simplified_chinese", "zh-CN"),
+    TraditionalChinese("traditional_chinese", "zh-TW"),
 }
 
 internal fun readAloudLanguageForWireValue(value: String?): ReadAloudLanguage =
