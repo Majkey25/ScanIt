@@ -505,6 +505,83 @@ class DocumentEditorCanvasDeviceTest {
     }
 
     @Test
+    fun sparseEraserReleaseCrossesInkButANearMissDoesNotCommit() = withEditor {
+        val line = stroke(0.5f)
+        view.annotations = listOf(line)
+        view.tool = AnnotationTool.Eraser
+        // The line ends at x=360 with a 4 px radius and 8 px eraser tolerance.
+        send(MotionEvent.ACTION_DOWN, finger(1, 373f, 160f))
+        send(MotionEvent.ACTION_UP, finger(1, 373f, 240f))
+        assertTrue(commits.isEmpty())
+        assertEquals(listOf(line), view.annotations)
+
+        send(MotionEvent.ACTION_DOWN, finger(1, 200f, 160f))
+        send(MotionEvent.ACTION_UP, finger(1, 200f, 240f))
+        assertTrue(commits.single().isEmpty())
+        assertTrue(view.annotations.isEmpty())
+    }
+
+    @Test
+    fun eraserFollowsBatchedSamplesThroughTextAndMissesOutsideItsCorner() = withEditor {
+        val label = text()
+        view.annotations = listOf(label)
+        view.tool = AnnotationTool.Eraser
+        val bounds = checkNotNull(pageAnnotationTextBounds(label, 400f, 400f))
+        send(MotionEvent.ACTION_DOWN, finger(1, bounds.left - 36f, bounds.top + 12f))
+        send(MotionEvent.ACTION_UP, finger(1, bounds.left + 12f, bounds.top - 36f))
+        assertTrue(commits.isEmpty())
+
+        val above = finger(1, bounds.centerX(), bounds.top - 24f)
+        val below = finger(1, bounds.centerX(), bounds.bottom + 24f)
+        send(MotionEvent.ACTION_DOWN, above)
+        send(MotionEvent.ACTION_MOVE, above, history = listOf(below))
+        assertTrue(commits.isEmpty())
+        assertEquals(listOf(label), view.annotations)
+        send(MotionEvent.ACTION_UP, above)
+        assertTrue(commits.single().isEmpty())
+        assertTrue(textRequests.isEmpty())
+    }
+
+    @Test
+    fun cancelAndToolChangeDiscardSweptPreviewAndBreakThePath() = withEditor {
+        view.annotations = listOf(stroke(0.5f))
+        view.tool = AnnotationTool.Eraser
+        val initial = frame()
+        val above = finger(1, 200f, 160f)
+        val below = finger(1, 200f, 240f)
+        for (changeTool in listOf(false, true)) {
+            send(MotionEvent.ACTION_DOWN, above)
+            send(MotionEvent.ACTION_MOVE, below)
+            assertFalse(initial.contentEquals(frame()))
+            if (changeTool) {
+                view.tool = AnnotationTool.Pen
+                send(MotionEvent.ACTION_UP, below)
+                view.tool = AnnotationTool.Eraser
+            } else send(MotionEvent.ACTION_CANCEL, below)
+            assertArrayEquals(initial, frame())
+            send(MotionEvent.ACTION_DOWN, above)
+            send(MotionEvent.ACTION_UP, above)
+            assertTrue(commits.isEmpty())
+        }
+    }
+
+    @Test
+    fun eraserUsesTheZoomedPageWithoutSweepingAcrossAViewportChange() = withEditor {
+        val retained = stroke(0.75f)
+        view.annotations = listOf(stroke(0.625f), retained)
+        view.tool = AnnotationTool.Eraser
+        send(MotionEvent.ACTION_DOWN, finger(1, 200f, 340f))
+        view.zoomBy(2f)
+        send(MotionEvent.ACTION_UP, finger(1, 200f, 340f))
+        assertTrue(commits.isEmpty())
+
+        // The first line is now at y=300 and the second is at y=400.
+        send(MotionEvent.ACTION_DOWN, finger(1, 200f, 260f))
+        send(MotionEvent.ACTION_UP, finger(1, 200f, 340f))
+        assertEquals(listOf(listOf(retained)), commits)
+    }
+
+    @Test
     fun eraserRemovesWholeIntersectedInkAndTextOnlyWhenTheGestureCommits() = withEditor {
         val erasedInk = stroke(0.2f)
         val erasedText = text()
