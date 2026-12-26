@@ -251,22 +251,24 @@ async function restore(read) {
   try {
     const scan = await read();
     if (!Array.isArray(scan.pages) || !scan.pages.length || scan.pages.length > maxPages ||
-        typeof scan.name !== 'string') throw new TypeError('Invalid draft.');
+        typeof scan.name !== 'string' || typeof scan.quality !== 'string' ||
+        !Object.hasOwn(presets, scan.quality)) throw new TypeError('Invalid draft.');
     for (const page of scan.pages) decoded.push(await decode(page.source, settings(page)));
     reset();
     pages = decoded;
     active = pages[0];
     $('filename').value = scan.name.slice(0, 80);
-    $('quality').value = Object.hasOwn(presets, scan.quality) ? scan.quality : 'standard';
+    $('quality').value = scan.quality;
     $('paper').value = ['letter', 'fit'].includes(scan.paper) ? scan.paper : 'a4';
     notice('Saved scan opened.');
     $('legacy').open = false;
   } catch {
     decoded.forEach(discard);
     notice('Could not read the scan. Use a valid SeliaScan draft.', true);
+    if (active) notice('The draft did not open. Your scan is unchanged.', true, 'result');
   } finally { working(false); render(); }
 }
-$('open').onclick = () => $('draft').click();
+$('open').onclick = $('replace').onclick = () => $('draft').click();
 $('draft').onchange = e => {
   const file = e.target.files[0];
   e.target.value = '';

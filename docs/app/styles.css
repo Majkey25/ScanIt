@@ -84,10 +84,10 @@ label { font-size: .9rem; font-weight: 580; min-width: 0; flex: 1 }
 select, input { display: block; font-size: 1rem; font-weight: 400; width: 100%; margin: 5px 0 0; accent-color: var(--green) }
 input[type=range] { padding: 0 }
 input[type=text], #filename { cursor: text }
-output { color: var(--sub) }
+.crop span { color: var(--sub) }
 .export { display: grid; gap: .9rem; padding-top: 1rem; border-top: 1px solid var(--line) }
 #size { overflow-wrap: anywhere }
-.export, .settings { grid-template-columns: minmax(0, 1fr) }
+.export { grid-template-columns: minmax(0, 1fr) }
 #ready .row > * { flex: auto }
 #save { min-height: 52px }
 @media (min-width: 760px) {

@@ -69,10 +69,10 @@
         </div>
         <div class="row"><button id="all" class="link">Apply filter to all</button><button class="link" id="reset">Reset page</button></div>
         <details id="crop"><summary>Crop edges</summary><div class="crop">
-          <label>Top <output></output><input type="range" min="0" max="40" value="0" data-edge="top"></label>
-          <label>Right <output></output><input type="range" min="0" max="40" value="0" data-edge="right"></label>
-          <label>Bottom <output></output><input type="range" min="0" max="40" value="0" data-edge="bottom"></label>
-          <label>Left <output></output><input type="range" min="0" max="40" value="0" data-edge="left"></label>
+          <label>Top <span aria-hidden="true"></span><input aria-label="Crop top" type="range" min="0" max="40" value="0" data-edge="top"></label>
+          <label>Right <span aria-hidden="true"></span><input aria-label="Crop right" type="range" min="0" max="40" value="0" data-edge="right"></label>
+          <label>Bottom <span aria-hidden="true"></span><input aria-label="Crop bottom" type="range" min="0" max="40" value="0" data-edge="bottom"></label>
+          <label>Left <span aria-hidden="true"></span><input aria-label="Crop left" type="range" min="0" max="40" value="0" data-edge="left"></label>
         </div></details>
         <div class="export">
           <label>File name<input id="filename" maxlength="80" value="SeliaScan" autocomplete="off" spellcheck="false" autocorrect="off"></label>
@@ -86,7 +86,10 @@
             <p id="size"></p>
           </div>
           <p id="result" role="status"></p>
-          <details><summary>Save editable draft</summary><p>Drafts include uncropped images and are not encrypted. Store privately in Files. Share the PDF instead.</p><button id="keep">Download draft</button></details>
+          <details><summary>Editable drafts</summary>
+            <p>Drafts include uncropped images and are not encrypted. Store privately in Files. Share the PDF instead.</p>
+            <div class="row"><button id="keep">Download draft</button><button id="replace">Open draft</button></div>
+          </details>
         </div>
       </div>
     </section>

@@ -36,6 +36,8 @@ export async function readDraft(file) {
   const data = JSON.parse(decoder.decode(head.subarray(prefix.length, end)));
   check(Array.isArray(data.pages) && data.pages.length > 0 && data.pages.length <= maxPages);
   let offset = end + 1;
+  check(typeof data.name === 'string' && data.name.length <= 80);
+  check(['standard', 'high', 'compact'].includes(data.quality) && ['a4', 'letter', 'fit'].includes(data.paper));
   const pages = data.pages.map(page => {
     check(Number.isInteger(page.size) && page.size > 0 && page.size <= maxFile);
     const source = file.slice(offset, offset + page.size, 'image/jpeg');

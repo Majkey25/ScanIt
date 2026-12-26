@@ -1,8 +1,8 @@
 package com.majkeylab.scanit
 
 import java.io.File
-import java.time.Instant
 import java.text.Normalizer
+import java.time.Instant
 
 internal data class RecentScan(
     val cacheId: String,
@@ -27,8 +27,10 @@ internal data class RecentScan(
 
 // Ignore decomposed accents on Latin letters without stripping marks from other scripts.
 private val latinAccents = Regex("(?<=\\p{IsLatin})\\p{M}+")
-private fun String.searchKey(): String =
-    Normalizer.normalize(this, Normalizer.Form.NFD).replace(latinAccents, "")
+private fun String.searchKey(): String {
+    val decomposed = Normalizer.normalize(this, Normalizer.Form.NFD)
+    return Normalizer.normalize(decomposed.replace(latinAccents, ""), Normalizer.Form.NFC)
+}
 
 internal enum class ScanOrder { Newest, Name, Largest }
 

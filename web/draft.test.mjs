@@ -21,8 +21,9 @@ test('portable draft preserves edits, ordered binary pages and Unicode names', a
 });
 
 test('reject invalid drafts before decoding images', async () => {
-  const raw = header => new Blob(['SeliaScan/1\n', JSON.stringify(header), '\nx']);
+  const raw = header => new Blob(['SeliaScan/1\n', JSON.stringify({name:'Note', quality:'high', paper:'a4', ...header}), '\nx']);
   await assert.rejects(readDraft(raw({ pages: [{ ...page, size: -1 }] })));
+  await assert.rejects(readDraft(raw({ pages: [{ ...page, size: 1 }], quality: { toString: null } })));
   await assert.rejects(readDraft(new Blob(['not a draft'])));
   await assert.rejects(readDraft(raw({ pages: Array(17).fill({ ...page, size: 1 }) })));
   for (const edit of [{ turns: -1 }, { filter: 'unknown' }, { crop: { ...emptyCrop(), top: 80 } }]) {
