@@ -18,11 +18,13 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class BloodPixelsDeviceTest {
+    private val arm64 = Build.SUPPORTED_ABIS.first() == "arm64-v8a" && Process.is64Bit()
+    private val deviceBackend = if (arm64) PixelBackend.Blood else PixelBackend.Automatic
+
     @Test
     fun nativeBandsRunOnArm64AndRejectShortBuffers() {
-        val expected = Build.SUPPORTED_ABIS.first() == "arm64-v8a" && Process.is64Bit()
-        assertEquals(expected, BloodPixels.available)
-        if (!expected) return
+        assertEquals(arm64, BloodPixels.available)
+        if (!arm64) return
         val pixels = intArrayOf(0xFF010203.toInt(), 0x7FCC8822)
         val original = pixels.copyOf()
         val bins = IntArray(256)
@@ -39,6 +41,22 @@ class BloodPixelsDeviceTest {
     }
 
     @Test
+    fun onlyAutomaticModeCanRetryARejectedNativeBand() {
+        assumeTrue(arm64)
+        assertTrue(BloodPixels.available)
+        // The native renderer rejects widths above the production limit of 6000.
+        val source = IntArray(6001) { 0xFF00FF00.toInt() }
+        val page = Page(source.size, 1, source.copyOf())
+        val filter = ScanAppearance(ScanColorMode.Grayscale, 100, 0)
+        assertThrows(IllegalStateException::class.java) {
+            filterPixelRows(page, filter, workers = 1, backend = PixelBackend.Blood) { false }
+        }
+        assertEquals(0, page.writes.get())
+        filterPixelRows(page, filter, workers = 1) { false }
+        assertArrayEquals(processScanPixels(source, source.size, 1, filter), page.data)
+    }
+
+    @Test
     fun allFiltersMatchReferenceAcrossBandEdgesAndPartialTiles() {
         val random = Random(42)
         for ((width, height) in listOf(1 to 1, 7 to 3, 53 to 64, 71 to 65, 131 to 193)) {
@@ -49,7 +67,7 @@ class BloodPixelsDeviceTest {
                 for ((intensity, shadows) in listOf(0 to 50, 37 to 20, 100 to 0, 100 to 100)) {
                     val filter = ScanAppearance(mode, intensity, shadows)
                     val page = Page(width, height, source.copyOf())
-                    filterPixelRows(page, filter, workers = 3) { false }
+                    filterPixelRows(page, filter, workers = 3, backend = deviceBackend) { false }
                     assertArrayEquals(
                         "$width x $height $filter",
                         processScanPixels(source, width, height, filter),
@@ -64,7 +82,7 @@ class BloodPixelsDeviceTest {
     fun cancellationBetweenBandsStopsWrites() {
         val page = Page(96, 193, IntArray(96 * 193) { 0xFF00FF00.toInt() })
         assertThrows(CancellationException::class.java) {
-            filterPixelRows(page, ScanAppearance(ScanColorMode.Grayscale, 100, 0), workers = 1) {
+            filterPixelRows(page, ScanAppearance(ScanColorMode.Grayscale, 100, 0), workers = 1, backend = deviceBackend) {
                 page.writes.get() > 0
             }
         }
@@ -73,7 +91,8 @@ class BloodPixelsDeviceTest {
 
     @Test
     fun compareSamePageWithKotlinAndBlood() {
-        assumeTrue(BloodPixels.available)
+        assumeTrue(arm64)
+        assertTrue(BloodPixels.available)
         val width = 848
         val height = 1200
         val random = Random(42)
@@ -89,8 +108,9 @@ class BloodPixelsDeviceTest {
             repeat(7) { round ->
                 for (index in listOf(round % 2, 1 - round % 2)) {
                     source.copyInto(page.data)
+                    val backend = if (index == 0) PixelBackend.Kotlin else PixelBackend.Blood
                     val ns = measureNanoTime {
-                        filterPixelRows(page, filter, workers = 1, useBlood = index == 1) { false }
+                        filterPixelRows(page, filter, workers = 1, backend = backend) { false }
                     }
                     if (round == 0 && index == 0) page.data.copyInto(expected)
                     assertArrayEquals(expected, page.data)
