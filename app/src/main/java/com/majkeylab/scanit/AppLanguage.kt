@@ -7,6 +7,7 @@ internal enum class AppLanguage(val languageTag: String?) {
     German("de"),
     Spanish("es"),
     SimplifiedChinese("zh-Hans"),
+    TraditionalChinese("zh-Hant"),
 }
 
 internal fun appLanguageForTag(languageTag: String?): AppLanguage =
@@ -40,6 +41,7 @@ internal enum class ReadAloudLanguage(
     German("german", "de"),
     Spanish("spanish", "es"),
     SimplifiedChinese("simplified_chinese", "zh-CN"),
+    TraditionalChinese("traditional_chinese", "zh-TW"),
 }
 
 internal fun readAloudLanguageForWireValue(value: String?): ReadAloudLanguage =
@@ -49,4 +51,11 @@ internal fun resolveReadAloudLanguageTag(
     setting: ReadAloudLanguage,
     appLanguageTag: String?,
     systemLanguageTag: String,
-): String = setting.languageTag ?: appLanguageTag?.takeIf(String::isNotBlank) ?: systemLanguageTag
+): String {
+    setting.languageTag?.let { return it }
+    return when (val tag = appLanguageTag?.takeIf(String::isNotBlank) ?: systemLanguageTag) {
+        "zh-Hant" -> "zh-TW"
+        "zh-Hans" -> "zh-CN"
+        else -> tag
+    }
+}

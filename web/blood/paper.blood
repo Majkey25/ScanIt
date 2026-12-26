@@ -1,0 +1,62 @@
+namespace paper
+
+// Canvas stores RGBA bytes. Android's ARGB integer luma uses different weights.
+priv fn luma(data: [u8], i: u64) -> u64 {
+    (54 * data[i].to_u32() + 183 * data[i + 1].to_u32() + 19 * data[i + 2].to_u32() + 128).to_u64() >> 8
+}
+
+priv fn white_point(data: [u8]) -> u32 {
+    let counts: [u32; 256] = [0; 256]
+    let pixels = data.len() / 4
+    for i in 0..pixels {
+        counts[luma(data, i * 4)] += 1
+    }
+    let remaining = ((pixels + 4) / 5).to_u32()
+    let white: u32 = 255
+    while white >= 155 {
+        let count = counts[white.to_u64()]
+        if count >= remaining { break }
+        remaining -= count
+        white -= 1
+    }
+    white
+}
+
+priv fn clean(mut data: [u8], mono: bool) {
+    let range = if mono { 1 } else { white_point(data) - 25 }
+    let table: [u8; 256] = [0; 256]
+    for i in 0..256 {
+        let grey = i.to_u32()
+        if mono {
+            table[i] = if grey < 164 { 0 } else { 255 }
+        } else if grey > 25 {
+            table[i] = std.num.min(255, (255 * (grey - 25) + range / 2) / range).to_u8()
+        }
+    }
+    for p in 0..data.len() / 4 {
+        let i = p * 4
+        let result = table[luma(data, i)]
+        data[i] = result
+        data[i + 1] = result
+        data[i + 2] = result
+    }
+}
+
+@export("paper_rgba")
+pub fn paper_rgba(mut data: [u8], mono: u32) -> i32 {
+    if data.len() % 4 != 0 || data.len() > 1800 * 1800 * 4 || mono > 1 { return 0 }
+    clean(mut data, mono == 1)
+    1
+}
+
+test "mono keeps alpha and includes 164 in white" {
+    let pixels: [u8; 8] = [163, 163, 163, 77, 164, 164, 164, 81]
+    clean(mut pixels, true)
+    assert pixels[0] == 0 && pixels[3] == 77 && pixels[6] == 255 && pixels[7] == 81
+}
+
+test "dark page uses the 154 floor" {
+    let pixels: [u8; 4] = [68, 68, 68, 255]
+    clean(mut pixels, false)
+    assert pixels[0] == 85
+}

@@ -870,9 +870,11 @@ internal fun isSafeTextExportDestination(
     uriLength: Int,
     mimeType: String?,
     writeGranted: Boolean,
+    ownedAuthority: String,
 ): Boolean =
     scheme == "content" &&
         !authority.isNullOrBlank() &&
+        !authority.equals(ownedAuthority, ignoreCase = true) &&
         authority.length <= 255 &&
         authority.all(Char::isSafeContentAuthorityCharacter) &&
         !path.isNullOrBlank() &&
@@ -943,12 +945,8 @@ internal class DocumentActionProcessor(
     suspend fun extractOcr(
         pages: List<File>,
         script: OcrScript = OcrScript.Auto,
-    ): DocumentOcrSnapshot {
-        val appLanguageTag = context.resources.configuration.locales.get(0)?.toLanguageTag()
-        return documentOcrSnapshot(
-            pageTextRecognizer.recognize(pages, resolveOcrScript(script, appLanguageTag)),
-        )
-    }
+    ): DocumentOcrSnapshot =
+        documentOcrSnapshot(pageTextRecognizer.recognize(pages, context.resolveAppOcrScript(script)))
 
     suspend fun detectCodes(page: File): DocumentActionOutput.Codes = withDocumentActionOwner {
         val scanner = BarcodeScanning.getClient()

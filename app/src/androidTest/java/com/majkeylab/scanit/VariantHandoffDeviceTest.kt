@@ -2,6 +2,7 @@ package com.majkeylab.scanit
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -10,6 +11,7 @@ import android.graphics.Paint
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.FileProvider
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -336,6 +338,46 @@ class VariantHandoffDeviceTest {
             assertNull(viewModel.scannerRequest.value)
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
                 assertEquals(OutputTreeCallbackDisposition.DefiniteStale, viewModel.outputTreePickerCancelled(request))
+            }
+        }
+    }
+
+    @Test(timeout = 15_000)
+    fun textExportLeavesAnAppOwnedDestinationUnchanged() = runBlocking {
+        withRestoreFixture { fixture ->
+            fixture.storage.activateCheckpointProvisional(fixture.cached)
+            val request = DocumentActionRequest(
+                fixture.cached.baseName, checkNotNull(fixture.cached.entryId), 0, DocumentAction.ExtractText, 1L,
+            )
+            val output = DocumentActionOutput.Text("Test text", false)
+            val handle = SavedStateHandle()
+            val pending = DocumentTextExportSavedState(handle, File(fixture.application.cacheDir, "text-export"))
+            withContext(Dispatchers.Main) { assertTrue(pending.saveLaunch(request, output)) }
+            val viewModel = fixture.restore(handle)
+            val initial = awaitInitialScreen(viewModel) as ScreenState.Result
+            assertEquals(DocumentActionState.Exporting(output), initial.documentActionState)
+
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val shared = File(context.cacheDir, "share").apply { mkdirs() }
+            val file = File.createTempFile("export-test-", ".txt", shared)
+            try {
+                file.writeText("Original")
+                val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+                assertEquals("text/plain", context.contentResolver.getType(uri))
+                withContext(Dispatchers.Main) {
+                    val result = viewModel.exportDocumentText(request, uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    assertEquals(DocumentTextExportDisposition.Accepted, result)
+                }
+                val completed = withTimeout(5_000) {
+                    viewModel.state.filterIsInstance<ScreenState.Result>().first {
+                        it.documentActionState is DocumentActionState.Completed
+                    }
+                }
+                assertEquals(completedDocumentTextExport(output, false), completed.documentActionState)
+                assertEquals("Original", file.readText())
+                withContext(Dispatchers.Main) { assertNull(pending.activeRequest()) }
+            } finally {
+                check(file.delete())
             }
         }
     }

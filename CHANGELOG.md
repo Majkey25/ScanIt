@@ -1,5 +1,30 @@
 # Changelog
 
+## [3.4.1] - 2026-12-26
+
+* On Android 10 through 12L, automatic text recognition and page headings now follow the app language. Manual recognition choices still take priority.
+* Automatic read-aloud requests a Taiwan voice for Traditional Chinese and a mainland Chinese voice for Simplified Chinese. Voice availability depends on the device.
+* Find and Read aloud keep the text they recognized if you change the app language while the result is open.
+
+## [3.4.0] - 2026-12-26
+
+* Process shadows, page contrast and Smart cleanup in Blood on ARM64 Android devices. Other devices keep using the Kotlin filters.
+* Run Clean paper and B&W in WebAssembly in the browser, with a JavaScript fallback. Images stay on the device.
+
+## [3.3.1] - 2026-12-26
+
+* Protect cached scans when saving recognized text. If a location is unsuitable, the extracted text stays available so you can choose another location.
+
+## [3.3.0] - 2026-12-26
+
+* Choose Traditional Chinese (Taiwan) for the Android interface and for reading documents aloud. Thanks to [Alan Chan](https://github.com/alanchan-io) for [the translation](https://github.com/Majkey25/ScanIt/pull/133).
+
+## [3.2.0] - 2026-12-26
+
+* Find scans and exported images without typing Latin accents. File names and IDs stay unchanged.
+* Read black-and-white PDF pixels in small strips and buffer writes to the compressor.
+* Scan in Safari, apply filters across pages and save A4, US Letter or image-sized PDFs. Download editable drafts privately and recover old browser scans on demand.
+
 ## [3.1.0] - 2026-12-26
 
 * Find recent scans by name, sort by date, name or PDF size, and share a PDF from the list.

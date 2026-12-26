@@ -945,10 +945,7 @@ internal class ScanViewModel(
     fun currentSettings(): AppSettings = mutableSettings.value
 
     private fun currentResolvedOcrScript(): OcrScript =
-        resolveOcrScript(
-            mutableSettings.value.ocrScript,
-            getApplication<Application>().resources.configuration.locales.get(0)?.toLanguageTag(),
-        )
+        getApplication<Application>().resolveAppOcrScript(mutableSettings.value.ocrScript)
 
     fun requestPdfLocationChange() {
         beginOutputTreePicker(OutputChangeKind.PdfLocation)
@@ -3263,17 +3260,9 @@ internal class ScanViewModel(
                                         when (action) {
                                             DocumentAction.ExtractText -> documentText(snapshot)
                                             DocumentAction.FindText ->
-                                                DocumentActionOutput.FindReady
-                                            DocumentAction.ReadAloud -> {
-                                                val text = documentText(snapshot)
-                                                val speech = validatedSpeechText(text.value)
-                                                DocumentActionOutput.Speech(
-                                                    hasText = speech != null,
-                                                    truncated =
-                                                        text.truncated ||
-                                                            speech?.length != text.value.trim().length,
-                                                )
-                                            }
+                                                DocumentActionOutput.FindReady(ocrScript)
+                                            DocumentAction.ReadAloud ->
+                                                DocumentActionOutput.Speech(ocrScript, documentText(snapshot))
                                             DocumentAction.ReceiptDetails ->
                                                 EntityCandidates(
                                                     buildDocumentEntityCandidates(snapshot.elements),
@@ -3617,7 +3606,7 @@ internal class ScanViewModel(
         val current = mutableState.value as? ScreenState.Result ?: return emptyList()
         val completed = current.documentActionState as? DocumentActionState.Completed
             ?: return emptyList()
-        if (completed.output != DocumentActionOutput.FindReady) return emptyList()
+        val find = completed.output as? DocumentActionOutput.FindReady ?: return emptyList()
         val request = activeDocumentActionRequest ?: return emptyList()
         if (
             request.action != DocumentAction.FindText ||
@@ -3625,9 +3614,8 @@ internal class ScanViewModel(
         ) {
             return emptyList()
         }
-        val ocrScript = currentResolvedOcrScript()
         val snapshot =
-            ocrSnapshotOwner.current(request.cacheId, request.entryId, ocrScript)
+            ocrSnapshotOwner.current(request.cacheId, request.entryId, find.script)
                 ?: return emptyList()
         val matches =
             try {
@@ -3641,13 +3629,12 @@ internal class ScanViewModel(
         return matches.takeIf {
             activeDocumentActionRequest == request &&
                 isDocumentActionRequestCurrent(request, latest) &&
-                (latest.documentActionState as? DocumentActionState.Completed)?.output ==
-                DocumentActionOutput.FindReady &&
-                ocrSnapshotOwner.current(request.cacheId, request.entryId, ocrScript) === snapshot
+                (latest.documentActionState as? DocumentActionState.Completed)?.output == find &&
+                ocrSnapshotOwner.current(request.cacheId, request.entryId, find.script) === snapshot
         } ?: emptyList()
     }
 
-    suspend fun currentReadAloudText(): String? {
+    fun currentReadAloudText(): String? {
         val current = mutableState.value as? ScreenState.Result ?: return null
         val completed = current.documentActionState as? DocumentActionState.Completed ?: return null
         val speech = completed.output as? DocumentActionOutput.Speech ?: return null
@@ -3659,32 +3646,16 @@ internal class ScanViewModel(
         ) {
             return null
         }
-        val ocrScript = currentResolvedOcrScript()
-        val snapshot =
-            ocrSnapshotOwner.current(request.cacheId, request.entryId, ocrScript) ?: return null
-        val text =
-            withContext(Dispatchers.Default) {
-                validatedSpeechText(documentText(snapshot).value)
-            }
-        val latest = mutableState.value as? ScreenState.Result ?: return null
-        return text?.takeIf {
-            activeDocumentActionRequest == request &&
-                isDocumentActionRequestCurrent(request, latest) &&
-                (latest.documentActionState as? DocumentActionState.Completed)?.output == speech &&
-                ocrSnapshotOwner.current(request.cacheId, request.entryId, ocrScript) === snapshot
-        }
+        ocrSnapshotOwner.current(request.cacheId, request.entryId, speech.script) ?: return null
+        return speech.utterance
     }
 
-    private fun documentText(snapshot: DocumentOcrSnapshot): DocumentActionOutput.Text =
-        buildDocumentText(
-            snapshot.pageTexts,
-            pageLabel = { page ->
-                getApplication<Application>().getString(
-                    R.string.document_action_page,
-                    page,
-                )
-            },
-        )
+    private fun documentText(snapshot: DocumentOcrSnapshot): DocumentActionOutput.Text {
+        val localized = getApplication<Application>().withAppLanguage()
+        return buildDocumentText(snapshot.pageTexts) { page ->
+            localized.getString(R.string.document_action_page, page)
+        }
+    }
 
     suspend fun beginDocumentTextExport(): DocumentActionRequest? {
         val current = mutableState.value as? ScreenState.Result ?: return null
@@ -3822,6 +3793,10 @@ internal class ScanViewModel(
                         withContext(Dispatchers.IO) {
                             val resolver = getApplication<Application>().contentResolver
                             val destination = Uri.parse(selection.uri)
+                            val ownedAuthority = "${getApplication<Application>().packageName}.fileprovider"
+                            if (destination.authority.equals(ownedAuthority, ignoreCase = true)) {
+                                return@withContext false
+                            }
                             val mimeType = resolver.getType(destination)
                             if (
                                 !isSafeTextExportDestination(
@@ -3835,6 +3810,7 @@ internal class ScanViewModel(
                                     writeGranted =
                                         selection.grantFlags and
                                             Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0,
+                                    ownedAuthority = ownedAuthority,
                                 )
                             ) {
                                 false

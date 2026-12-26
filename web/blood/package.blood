@@ -1,0 +1,5 @@
+Package {
+    name: "paper"
+    version: "1.0.0"
+    ffi: Ffi { symbols: ["paper_rgba"] }
+}

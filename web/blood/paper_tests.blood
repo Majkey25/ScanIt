@@ -1,0 +1,26 @@
+namespace paper
+
+// Reversing the pixels preserves the histogram and must only reverse the output.
+test "paper filters preserve alpha and commute with pixel reversal" (seed: u64, mut t: std.Tape) {
+    let input: [u8; 124] = [0; 124]
+    for channel in mut input { channel = t.pick(256).to_u8() }
+    let size = (1 + t.pick(31)) * 4
+    for mode in 0..2 {
+        let forward: [u8; 124] = [0; 124]
+        let reverse: [u8; 124] = [0; 124]
+        for i in 0..size {
+            forward[i] = input[i]
+            reverse[size - 4 - (i / 4) * 4 + i % 4] = input[i]
+        }
+        assert paper_rgba(mut forward[0..size], mode.to_u32()) == 1
+        assert paper_rgba(mut reverse[0..size], mode.to_u32()) == 1
+        for p in 0..size / 4 {
+            let i = p * 4
+            let j = size - 4 - i
+            assert forward[i + 3] == input[i + 3]
+            assert forward[i] == forward[i + 1] && forward[i] == forward[i + 2]
+            if mode == 1 { assert forward[i] == 0 || forward[i] == 255 }
+            for c in 0..4 { assert forward[i + c] == reverse[j + c] }
+        }
+    }
+}

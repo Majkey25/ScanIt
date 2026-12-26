@@ -33,17 +33,21 @@ internal fun applyScanAppearance(
     isCancelled: () -> Boolean,
 ) = filterPixelRows(BitmapRows(bitmap), appearance, isCancelled = isCancelled)
 
+/** Only Automatic may retry a rejected native band using Kotlin. */
+internal enum class PixelBackend { Automatic, Kotlin, Blood }
+
 /** Same output as [processScanPixels], computed in bands so no second full-page copy is needed. */
 internal fun filterPixelRows(
     image: PixelRows,
     appearance: ScanAppearance,
     workers: Int = Runtime.getRuntime().availableProcessors(),
+    backend: PixelBackend = PixelBackend.Automatic,
     isCancelled: () -> Boolean,
 ) {
     val intensity = clampAppearancePercent(appearance.intensity)
     val shadowStrength = clampAppearancePercent(appearance.shadows)
     if (intensity == 0 && shadowStrength == 0) return
-    val bands = RowBands(image, workers, isCancelled)
+    val bands = RowBands(image, workers, backend, isCancelled)
     val shadows = if (shadowStrength > 0) bands.measureShadows(shadowStrength) else null
     val smartCleanup = appearance.colorMode == ScanColorMode.Whiteboard && intensity > 0
     // Neighbouring bands overwrite their rows, so smart cleanup keeps the original edge rows.
@@ -61,6 +65,20 @@ internal fun filterPixelRows(
 
 /** Full-strength grayscale modes depend only on luma, so they skip per-channel colour scaling. */
 private class PixelFilter(private val appearance: ScanAppearance, private val threshold: Int) {
+    fun processBand(
+        pixels: IntArray,
+        output: IntArray,
+        scratch: IntArray?,
+        shadows: ShadowMap?,
+        image: PixelRows,
+        first: Int,
+        rows: Int,
+    ) = BloodPixels.band(
+        pixels, output, scratch, shadows?.backgroundByColumn, shadows?.correctedLuma,
+        image.width, image.height, first, rows,
+        BloodPixels.operation(appearance.colorMode), appearance.intensity, threshold,
+    )
+
     private val grayByLuma: IntArray? =
         if (
             appearance.intensity < 100 ||
@@ -98,11 +116,11 @@ private class ShadowMap(
     backgrounds: IntArray,
     strength: Int,
 ) {
-    private val backgroundByColumn =
+    val backgroundByColumn =
         IntArray(rows * width) { index ->
             localShadowRowBackground(backgrounds, columns, index / width, index % width, width)
         }
-    private val correctedLuma =
+    val correctedLuma =
         ByteArray(256 * 256) { index ->
             correctShadowLuma(index and 0xFF, index ushr 8, strength).toByte()
         }
@@ -129,11 +147,19 @@ private class ShadowMap(
 private class RowBands(
     private val image: PixelRows,
     private val workers: Int,
+    private val backend: PixelBackend,
     private val isCancelled: () -> Boolean,
 ) {
     private val width = image.width
     private val height = image.height
+    private val useBlood = backend != PixelBackend.Kotlin && BloodPixels.available
     val count = (height + ROWS_PER_BAND - 1) / ROWS_PER_BAND
+
+    private fun allowKotlin(operation: String, band: Int) {
+        check(backend != PixelBackend.Blood) {
+            "Blood did not process $operation for band $band on a $width x $height page"
+        }
+    }
 
     private fun firstRow(band: Int) = band * ROWS_PER_BAND
 
@@ -148,9 +174,19 @@ private class RowBands(
             object : BandWorker {
                 val pixels = IntArray(ROWS_PER_BAND * width)
                 val brightest = IntArray(backgrounds.size)
+                val maxima = if (useBlood) IntArray(backgrounds.size) else null
 
                 override fun process(band: Int) {
                     image.read(firstRow(band), rowCount(band), pixels, 0)
+                    if (maxima != null && BloodPixels.band(
+                            pixels, maxima, null, tileColumn, null, width, height,
+                            firstRow(band), rowCount(band), BloodPixels.BRIGHTEST, 0, 0,
+                        )
+                    ) {
+                        for (tile in maxima.indices) brightest[tile] = maxOf(brightest[tile], maxima[tile])
+                        return
+                    }
+                    allowKotlin("shadows", band)
                     for (row in 0 until rowCount(band)) {
                         val tiles = tileCoordinate(firstRow(band) + row, height, rows) * columns
                         for (x in 0 until width) {
@@ -179,6 +215,7 @@ private class RowBands(
                 val pixels = IntArray(ROWS_PER_BAND * width)
                 val luma = IntArray(ROWS_PER_BAND * width)
                 val counts = IntArray(256)
+                val bins = if (useBlood) IntArray(256) else null
 
                 override fun process(band: Int) {
                     val rows = rowCount(band)
@@ -188,6 +225,15 @@ private class RowBands(
                         pixels.copyInto(edges, offset, 0, width)
                         pixels.copyInto(edges, offset + width, (rows - 1) * width, rows * width)
                     }
+                    if (bins != null && BloodPixels.band(
+                            pixels, bins, null, shadows?.backgroundByColumn, shadows?.correctedLuma,
+                            width, height, firstRow(band), rows, BloodPixels.HISTOGRAM, 0, 0,
+                        )
+                    ) {
+                        for (value in bins.indices) counts[value] += bins[value]
+                        return
+                    }
+                    allowKotlin("histogram", band)
                     readLuma(firstRow(band), rows, pixels, luma, shadows)
                     for (index in 0 until rows * width) counts[luma[index]]++
                 }
@@ -210,6 +256,11 @@ private class RowBands(
                 override fun process(band: Int) {
                     val rows = rowCount(band)
                     image.read(firstRow(band), rows, pixels, 0)
+                    if (useBlood && filter.processBand(pixels, luma, null, shadows, image, firstRow(band), rows)) {
+                        image.write(firstRow(band), rows, luma, 0)
+                        return
+                    }
+                    allowKotlin("recolor", band)
                     readLuma(firstRow(band), rows, pixels, luma, shadows)
                     filter.apply(pixels, luma, 0, rows * width)
                     image.write(firstRow(band), rows, pixels, 0)
@@ -240,6 +291,11 @@ private class RowBands(
                         val nextFirstRow = (band + 1) * 2 * width
                         edges.copyInto(pixels, (rows + 1) * width, nextFirstRow, nextFirstRow + width)
                     }
+                    if (useBlood && filter.processBand(pixels, prepared, luma, shadows, image, first, rows)) {
+                        image.write(first, rows, prepared, width)
+                        return
+                    }
+                    allowKotlin("smart cleanup", band)
                     val skippedRows = if (hasPrevious) 0 else 1
                     readLuma(
                         firstRow = first - 1 + skippedRows,

@@ -123,7 +123,7 @@ class ScanLifecycleRegressionTest {
 
     @Test
     fun unchangedContentRefreshPreservesCompletedOcrWhileUpdatingOutputMetadata() {
-        val action = DocumentActionState.Completed(DocumentActionOutput.FindReady, action = DocumentAction.FindText)
+        val action = DocumentActionState.Completed(DocumentActionOutput.FindReady(OcrScript.Latin), action = DocumentAction.FindText)
         val snapshot = result().copy(documentActionState = action)
         val loaded = snapshot.scan.copy(savedPdfDisplayName = "renamed.pdf")
         val refreshed = requireNotNull(refreshResultAfterShareCleanup(snapshot, snapshot, loaded, true))
@@ -188,7 +188,7 @@ class ScanLifecycleRegressionTest {
         assertFalse(shareCleanupRefreshAllowed(ScreenState.Recent(emptyList(), deletionInProgress = true)))
 
         val withOcr = snapshot.copy(
-            documentActionState = DocumentActionState.Completed(DocumentActionOutput.FindReady, action = DocumentAction.FindText),
+            documentActionState = DocumentActionState.Completed(DocumentActionOutput.FindReady(OcrScript.Latin), action = DocumentAction.FindText),
         )
         val changed = withOcr.scan.copy(cached = withOcr.scan.cached.copy(pages = listOf(File("replacement.jpg"))))
         assertNull(requireNotNull(refreshResultAfterShareCleanup(withOcr, withOcr, changed, true)).documentActionState)
@@ -236,7 +236,7 @@ class ScanLifecycleRegressionTest {
         val request = DocumentActionRequest(CACHE_ID, ENTRY_ID, 0, DocumentAction.FindText, 1L)
         val processing = result().copy(documentActionState = DocumentActionState.Processing(DocumentAction.FindText))
         val completed = processing.copy(
-            documentActionState = DocumentActionState.Completed(DocumentActionOutput.FindReady, action = DocumentAction.FindText),
+            documentActionState = DocumentActionState.Completed(DocumentActionOutput.FindReady(OcrScript.Latin), action = DocumentAction.FindText),
         )
         listOf(processing, completed).forEach { state ->
             assertTrue(ocrScriptChangeInvalidatesAction(OcrScript.Latin, OcrScript.Chinese, request, state))

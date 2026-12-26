@@ -20,6 +20,11 @@ The `githubReleaseRuntimeClasspath` graph was inspected for SeliaScan 2.1.1 on
 The stable GitHub edition does not package Google Mobile Ads, User Messaging
 Platform, Google Play Billing, or another monetization SDK.
 
+## Native image processing
+
+The ARM64 image filters use the Blood 0.0.23 runtime, copyright (c) 2026
+Anomaly, under the MIT license. See `LICENSES/Blood-MIT.txt`.
+
 ## Apache License 2.0 components
 
 Kotlin, KotlinX, JetBrains annotations, AndroidX, JSpecify, Guava

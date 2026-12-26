@@ -49,6 +49,10 @@ internal fun forEachBand(
 ) {
     val nextBand = AtomicInteger()
     val stopped = AtomicBoolean()
+    fun checkCancellation() {
+        if (isCancelled()) throw CancellationException("Image processing cancelled")
+    }
+
     fun drain(checkCancelled: () -> Unit) {
         try {
             val worker = newWorker()
@@ -64,10 +68,13 @@ internal fun forEachBand(
             throw failure
         }
     }
+    checkCancellation()
     runBlocking {
         repeat(minOf(workers, bandCount) - 1) { launch(Dispatchers.Default) { drain {} } }
-        drain { if (isCancelled()) throw CancellationException("Image processing cancelled") }
+        drain(::checkCancellation)
     }
+    // Other workers can claim every band before the caller runs, or finish while it waits.
+    checkCancellation()
 }
 
 private const val GIBIBYTE = 1024L * 1024L * 1024L

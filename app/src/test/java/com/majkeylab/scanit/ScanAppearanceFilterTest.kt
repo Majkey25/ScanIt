@@ -50,6 +50,30 @@ class ScanAppearanceFilterTest {
     }
 
     @Test
+    fun cancellationBeforeWorkOrDuringFinishIsObservedOnTheCaller() {
+        assertThrows(CancellationException::class.java) {
+            forEachBand(4, 4, { true }) { error("A cancelled operation started a worker") }
+        }
+
+        val caller = Thread.currentThread()
+        var finished = false
+        assertThrows(CancellationException::class.java) {
+            forEachBand(1, 1, {
+                assertEquals(caller, Thread.currentThread())
+                finished
+            }) {
+                object : BandWorker {
+                    override fun process(band: Int) = Unit
+
+                    override fun finish() {
+                        finished = true
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun pagesKeepTheirOrderAndFailuresWaitForStartedPages() {
         assertEquals(listOf(0, 10, 20, 30, 40), mapPages(5, workers = 3) { it * 10 })
 

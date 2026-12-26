@@ -89,7 +89,7 @@ private fun lazyBitonalPdfPage(
     isCancelled: () -> Boolean,
 ): BitonalPdfPage {
     var bitmap: Bitmap? = null
-    var argb: IntArray? = null
+    var band: BitonalBand? = null
     return BitonalPdfPage(
         width = page.width,
         height = page.height,
@@ -98,17 +98,16 @@ private fun lazyBitonalPdfPage(
         onComplete = {
             bitmap?.recycle()
             bitmap = null
-            argb = null
+            band = null
         },
         readRow = { row, grayscale ->
             throwIfAndroidPdfCancelled(isCancelled)
             val decoded =
                 bitmap ?: decodeBitonalSource(page).also { opened -> bitmap = opened }
-            val pixels = argb ?: IntArray(page.width).also { rowPixels -> argb = rowPixels }
-            decoded.getPixels(pixels, 0, page.width, 0, row, page.width, 1)
-            pixels.indices.forEach { x ->
-                grayscale[x] = if (argbLuma(pixels[x]) <= BITONAL_THRESHOLD) 0 else 1
-            }
+            val source = band ?: BitonalBand(page.width, page.height) { first, rows, pixels ->
+                decoded.getPixels(pixels, 0, page.width, 0, first, page.width, rows)
+            }.also { band = it }
+            source.read(row, grayscale)
         },
     )
 }
@@ -134,4 +133,3 @@ private fun throwIfAndroidPdfCancelled(isCancelled: () -> Boolean) {
 }
 
 private const val SCAN_JPEG_MIME_TYPE = "image/jpeg"
-private const val BITONAL_THRESHOLD = 127

@@ -31,6 +31,7 @@ if (keystorePropertiesFile.isFile) {
 }
 
 android {
+    ndkVersion = "28.2.13676358"
     namespace = "com.majkeylab.scanit"
     compileSdk = 37
 
@@ -39,8 +40,8 @@ android {
         minSdk = 29
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 66
-        versionName = "3.1.0"
+        versionCode = 71
+        versionName = "3.4.1"
         buildConfigField("boolean", "ENABLE_DONATIONS", "false")
     }
 
@@ -130,6 +131,20 @@ androidComponents {
         )
     }
 }
+
+val bloodJni = layout.buildDirectory.dir("generated/blood/jniLibs")
+val ndkHome = androidComponents.sdkComponents.ndkDirectory
+val buildBlood = tasks.register<Exec>("buildBlood") {
+    val script = rootProject.file("tools/build-blood.py")
+    val python = if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3"
+    inputs.file(script)
+    inputs.files(rootProject.fileTree("blood") { include("*.blood", "*.c", "*.h") })
+    inputs.property("ndkVersion", android.ndkVersion)
+    outputs.dir(bloodJni)
+    commandLine(python, script, "scan", ndkHome.get(), bloodJni.get())
+}
+android.sourceSets.getByName("main").jniLibs.directories.add(bloodJni.get().asFile.absolutePath)
+tasks.named("preBuild") { dependsOn(buildBlood) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2026.09.00")

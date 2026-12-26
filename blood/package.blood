@@ -1,0 +1,5 @@
+Package {
+    name: "scan"
+    version: "1.0.0"
+    ffi: Ffi { symbols: ["scan_band"] }
+}

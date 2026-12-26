@@ -342,7 +342,7 @@ managers, or export dialogs. Open SeliaScan and the scanner starts. Capture one 
 more pages, check the result, then share the PDF or images through Android.
 
 The interface is monochrome and follows the system language by default. English,
-Czech, German, Spanish, and Simplified Chinese can also be selected from one
+Czech, German, Spanish, Simplified Chinese, and Traditional Chinese can also be selected from one
 compact language picker in Settings.
 
 SeliaScan was built with AI-assisted coding and design. The maintainer reviews the
@@ -372,15 +372,13 @@ source, release artifacts, and real-device workflows.
 - Exact deletion of saved PDFs or Gallery images from Recent scans after explicit confirmation.
 - Reusable drawn, imported, or scanned signatures and stamps, dragged directly into place on a selected page. These are image annotations, not digital or cryptographic signatures.
 - Android system printing with page-range support.
-- Monochrome light/dark UI with system, English, Czech, German, Spanish, and Simplified Chinese language selection.
+- Monochrome light/dark UI with system, English, Czech, German, Spanish, Simplified Chinese, and Traditional Chinese language selection.
 - Stable variants have no SeliaScan account, subscription, first-party analytics, advertising SDK, or cloud document library.
 - No broad storage, camera, contacts, location, account, or notification permission requested by SeliaScan.
 
 ## Install
 
-Download the
-[SeliaScan 2.0.1 GitHub APK](https://github.com/Majkey25/ScanIt/releases/download/v2.0.1/SeliaScan-v2.0.1-FULL-GITHUB.apk).
-SeliaScan supports Android 10 and newer.
+Download the public GitHub APK from the [latest release](https://github.com/Majkey25/ScanIt/releases/latest): choose the asset whose name ends in `-GITHUB-FULL.apk`, not the `-PLAY-FULL.aab` bundle or the checksum file. SeliaScan supports Android 10 and newer.
 
 Google Play services may download the scanner and recognition modules before
 their first use. This repository builds the full GitHub and Google Play editions.
@@ -431,7 +429,16 @@ Also see the [security policy](SECURITY.md) and [third-party notices](THIRD_PART
 
 ## Build
 
-JDK 17 and Android SDK 37 are required.
+Use JDK 17, Android SDK 37, NDK 28.2.13676358, Python 3 and
+[Blood 0.0.23](https://github.com/anomalyco/blood/releases/tag/v0.0.23).
+Put `blood` and Python on PATH. Gradle builds the ARM64 pixel filters from
+[`blood/`](blood/) and links the JNI adapter with the NDK. Other architectures
+use the Kotlin filters. Both implementations process up to 64 rows per band.
+
+Run `blood check`, `blood lint` and `blood test` in `blood/`. On an ARM64 Android
+device, `BloodPixelsDeviceTest` verifies native execution, compares each mode
+with the reference filters and logs timings for the same synthetic page.
+See [web verification](web/README.md#verification) for the browser filters.
 
 ```powershell
 .\gradlew.bat :app:testInternalDebugUnitTest :app:lintInternalDebug :app:assembleInternalDebug

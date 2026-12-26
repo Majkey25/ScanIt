@@ -111,7 +111,7 @@ class PureLogicTest {
         assertTrue(
             documentActionDismissAllowed(
                 DocumentActionState.Completed(
-                    DocumentActionOutput.FindReady,
+                    DocumentActionOutput.FindReady(OcrScript.Latin),
                     action = DocumentAction.CleanWhiteboard,
                 ),
             ),
@@ -436,6 +436,8 @@ class PureLogicTest {
     @Test
     fun automaticOcrUsesChineseOnlyForChineseAppLanguage() {
         assertEquals(OcrScript.Chinese, resolveOcrScript(OcrScript.Auto, "zh-Hans"))
+        assertEquals(OcrScript.Chinese, resolveOcrScript(OcrScript.Auto, "zh-Hant"))
+        assertEquals(OcrScript.Latin, resolveOcrScript(OcrScript.Latin, "zh-Hant"))
         assertEquals(OcrScript.Latin, resolveOcrScript(OcrScript.Auto, "cs"))
         assertEquals(OcrScript.Latin, resolveOcrScript(OcrScript.Latin, "zh-Hans"))
         assertEquals(OcrScript.Chinese, resolveOcrScript(OcrScript.Chinese, "en"))
@@ -891,10 +893,10 @@ class PureLogicTest {
         val buildTool = File(repository, "tools/build.ps1").readText()
         val wrapper = File(repository, "gradle/wrapper/gradle-wrapper.properties").readText()
 
-        assertTrue(build.contains("versionCode = 66"))
-        assertTrue(build.contains("versionName = \"3.1.0\""))
-        assertTrue(verifier.contains("\$expectedVersionCode = \"66\""))
-        assertTrue(verifier.contains("\$expectedVersionName = \"3.1.0\""))
+        assertTrue(build.contains("versionCode = 71"))
+        assertTrue(build.contains("versionName = \"3.4.1\""))
+        assertTrue(verifier.contains("\$expectedVersionCode = \"71\""))
+        assertTrue(verifier.contains("\$expectedVersionName = \"3.4.1\""))
         assertTrue(rootBuild.contains("version \"9.5.1\""))
         assertTrue(wrapper.contains("gradle-9.9.3-bin.zip"))
         assertTrue(wrapper.contains("4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b"))
@@ -929,10 +931,7 @@ class PureLogicTest {
     @Test
     fun resultCopyIsPresentAcrossEverySupportedLanguage() {
         val repository = File("..").canonicalFile
-        val resourceDirectories =
-            listOf("values", "values-cs", "values-de", "values-es", "values-zh-rCN")
-
-        resourceDirectories.forEach { directory ->
+        translationDirectories.forEach { directory ->
             val strings =
                 File(repository, "app/src/main/res/$directory/strings.xml").readText()
             assertTrue(strings.contains("<string name=\"page_position_short\">"))
@@ -945,8 +944,6 @@ class PureLogicTest {
     @Test
     fun documentActionCopyIsPresentAcrossEverySupportedLanguage() {
         val repository = File("..").canonicalFile
-        val resourceDirectories =
-            listOf("values", "values-cs", "values-de", "values-es", "values-zh-rCN")
         val keyPattern = Regex("""<string name="([^"]+)"""")
         val keys =
             listOf(
@@ -966,7 +963,7 @@ class PureLogicTest {
                 File(repository, "app/src/main/res/values/strings.xml").readText(),
             ).map { it.groupValues[1] }.toSet()
 
-        resourceDirectories.forEach { directory ->
+        translationDirectories.forEach { directory ->
             val strings = File(repository, "app/src/main/res/$directory/strings.xml").readText()
             keys.forEach { key -> assertTrue(strings.contains("<string name=\"$key\">")) }
             assertEquals(

@@ -5,12 +5,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+internal val translationDirectories =
+    listOf("values", "values-cs", "values-de", "values-es", "values-zh-rCN", "values-zh-rTW")
+
 class AppLanguageTest {
     @Test
-    fun documentActionKeysMatchAcrossAllFiveLocales() {
+    fun translatableKeysMatchAcrossAllLocales() {
         val repository = File("..").canonicalFile
-        val directories = listOf("values", "values-cs", "values-de", "values-es", "values-zh-rCN")
-        val keyPattern = Regex("""<string name="([^"]+)"""")
+        val keyPattern = Regex("""<(?:string|plurals)\s+name="([^"]+)"([^>]*)>""")
         val required =
             setOf(
                 "document_action_section_read",
@@ -28,17 +30,23 @@ class AppLanguageTest {
                 "redact_document",
                 "redact_document_scope_title",
                 "redact_document_scope_body",
+                "pdf_import_body",
             )
         val keysByDirectory =
-            directories.associateWith { directory ->
-                keyPattern.findAll(
-                    File(repository, "app/src/main/res/$directory/strings.xml").readText(),
-                ).map { it.groupValues[1] }.toSet()
+            translationDirectories.associateWith { directory ->
+                File(repository, "app/src/main/res/$directory")
+                    .listFiles { file -> file.isFile && file.extension == "xml" }
+                    .orEmpty()
+                    .flatMap { file ->
+                        keyPattern.findAll(file.readText())
+                            .filterNot { it.groupValues[2].contains("translatable=\"false\"") }
+                            .map { it.groupValues[1] }
+                    }.toSet()
             }
 
         assertTrue(required.all(keysByDirectory.getValue("values")::contains))
-        keysByDirectory.values.forEach { keys ->
-            assertEquals(keysByDirectory.getValue("values"), keys)
+        keysByDirectory.forEach { (directory, keys) ->
+            assertEquals(directory, keysByDirectory.getValue("values"), keys)
         }
     }
 
@@ -50,12 +58,28 @@ class AppLanguageTest {
         assertEquals(AppLanguage.German, appLanguageForTag("de"))
         assertEquals(AppLanguage.Spanish, appLanguageForTag("es"))
         assertEquals(AppLanguage.SimplifiedChinese, appLanguageForTag("zh-Hans"))
+        assertEquals(AppLanguage.TraditionalChinese, appLanguageForTag("zh-Hant"))
+    }
+
+    @Test
+    fun automaticSpeechRequestsTheSameRegionAsExplicitChineseVoices() {
+        for ((language, voice) in listOf(
+            AppLanguage.TraditionalChinese to ReadAloudLanguage.TraditionalChinese,
+            AppLanguage.SimplifiedChinese to ReadAloudLanguage.SimplifiedChinese,
+        )) {
+            assertEquals(
+                voice.languageTag,
+                resolveReadAloudLanguageTag(ReadAloudLanguage.Auto, language.languageTag, "en-US"),
+            )
+            assertEquals(voice.languageTag, resolveReadAloudLanguageTag(voice, "cs", "en-US"))
+        }
+        assertEquals("zh-HK", resolveReadAloudLanguageTag(ReadAloudLanguage.Auto, null, "zh-HK"))
+        assertEquals("de", resolveReadAloudLanguageTag(ReadAloudLanguage.German, "zh-Hant", "cs"))
     }
 
     @Test
     fun unsupportedLanguageTagFallsBackToSystem() {
         assertEquals(AppLanguage.System, appLanguageForTag("fr"))
-        assertEquals(AppLanguage.System, appLanguageForTag("zh-Hant"))
         assertEquals(AppLanguage.System, appLanguageForTag(""))
     }
 }

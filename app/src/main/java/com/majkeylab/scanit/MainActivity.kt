@@ -60,23 +60,6 @@ private const val OUTPUT_TREE_INTENT_FLAGS =
     PDF_TREE_FLAGS or
         Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
         Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
-private const val LEGACY_APP_LANGUAGE_PREFS = "legacy_app_language"
-private const val LEGACY_APP_LANGUAGE = "language_tag"
-
-internal fun localizedLegacyContext(context: Context): Context {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return context
-    val languageTag =
-        context.getSharedPreferences(LEGACY_APP_LANGUAGE_PREFS, Context.MODE_PRIVATE)
-            .getString(LEGACY_APP_LANGUAGE, null)
-    val locale =
-        languageTag?.let(Locale::forLanguageTag)
-            ?: context.resources.configuration.locales.get(0)
-    Locale.setDefault(locale)
-    if (languageTag == null) return context
-    val configuration = Configuration(context.resources.configuration)
-    configuration.setLocale(locale)
-    return context.createConfigurationContext(configuration)
-}
 
 internal fun isAcceptedScanPageCount(pageCount: Int): Boolean = pageCount in 1..MAX_SCAN_PAGES
 
@@ -1021,10 +1004,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun currentAppLanguage(): AppLanguage {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            val languageTag =
-                getSharedPreferences(LEGACY_APP_LANGUAGE_PREFS, Context.MODE_PRIVATE)
-                    .getString(LEGACY_APP_LANGUAGE, null)
-            return appLanguageForTag(languageTag)
+            return appLanguageForTag(legacyAppLanguageTag())
         }
         return currentPlatformAppLanguage()
     }
@@ -1038,15 +1018,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun setAppLanguage(language: AppLanguage) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             if (currentAppLanguage() == language) return
-            getSharedPreferences(LEGACY_APP_LANGUAGE_PREFS, Context.MODE_PRIVATE)
-                .edit()
-                .apply {
-                    if (language.languageTag == null) {
-                        remove(LEGACY_APP_LANGUAGE)
-                    } else {
-                        putString(LEGACY_APP_LANGUAGE, language.languageTag)
-                    }
-                }.apply()
+            saveLegacyAppLanguage(language)
             recreate()
             return
         }

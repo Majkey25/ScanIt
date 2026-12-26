@@ -1,3 +1,5 @@
+import { tryBlood } from './paper.mjs';
+
 const textEncoder = new TextEncoder();
 const a4 = [595.28, 841.89];
 export const emptyCrop = () => ({ top: 0, right: 0, bottom: 0, left: 0 });
@@ -20,7 +22,9 @@ export function pdfName(value) {
   const cleaned = value.replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().replace(/\.+$/, '');
   return (cleaned || 'SeliaScan') + '.pdf';
 }
-export function createPdf(pages) {
+export function createPdf(pages, paper = 'a4') {
+  if (!['a4', 'letter', 'fit'].includes(paper)) throw new RangeError('Unknown paper size.');
+  const sheet = paper === 'letter' ? [612, 792] : a4;
   if (pages.length === 0) throw new RangeError('PDF requires at least one page.');
   const chunks = [];
   let length = 0;
@@ -53,8 +57,10 @@ export function createPdf(pages) {
       throw new TypeError('Expected a JPEG page and positive pixel dimensions.');
     }
     const id = 3 + 3 * i;
-    const [paperW, paperH] = width > height ? [...a4].reverse() : a4;
-    const scale = Math.min((paperW - 32) / width, (paperH - 32) / height);
+    const [paperW, paperH] = paper === 'fit'
+      ? [width * 0.5, height * 0.5]
+      : width > height ? [...sheet].reverse() : sheet;
+    const scale = paper === 'fit' ? 0.5 : Math.min((paperW - 32) / width, (paperH - 32) / height);
     const w = width * scale, h = height * scale;
     const x = (paperW - w) / 2, y = (paperH - h) / 2;
     object(id, () => add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + paperW + ' ' + paperH +
@@ -72,13 +78,17 @@ export function createPdf(pages) {
 }
 
 export function cleanPixels(data, mode) {
+  if (!tryBlood(data, mode)) cleanPixelsJs(data, mode);
+}
+
+export function cleanPixelsJs(data, mode) {
   if (!['clean','mono'].includes(mode)) return;
   let white = 0;
   if (mode === 'clean') {
     const histogram = new Uint32Array(256);
     const threshold = Math.ceil(data.length / 4 * 0.2);
     for (let i=0; i<data.length; i+=4) {
-      histogram[Math.round((54*data[i]+183*data[i+1]+19*data[i+2])/256)]++;
+      histogram[(54*data[i]+183*data[i+1]+19*data[i+2]+128) >>> 8]++;
     }
     let count = 0;
     for (white=255; white>=155; white--) {
@@ -86,10 +96,13 @@ export function cleanPixels(data, mode) {
       if (count >= threshold) break;
     }
   }
-  for (let i=0; i<data.length; i+=4) {
-    const grey = Math.round((54*data[i]+183*data[i+1]+19*data[i+2])/256);
-    const result = mode === 'mono' ? (grey < 164 ? 0 : 255) :
+  const table = new Uint8Array(256);
+  for (let grey=0; grey<256; grey++) {
+    table[grey] = mode === 'mono' ? (grey < 164 ? 0 : 255) :
       Math.min(255, Math.max(0, Math.round(255*(grey-25)/(white-25))));
+  }
+  for (let i=0; i<data.length; i+=4) {
+    const result = table[(54*data[i]+183*data[i+1]+19*data[i+2]+128) >>> 8];
     data[i] = data[i+1] = data[i+2] = result;
   }
 }

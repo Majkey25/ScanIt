@@ -519,6 +519,20 @@ class DocumentActionsTest {
     }
 
     @Test
+    fun preparedSpeechKeepsItsHeadingAndTruncationAtTheVoiceLimit() {
+        val pages = listOf("x".repeat(MAX_TTS_CHARACTERS - "第 1 頁\n".length))
+        val chinese = buildDocumentText(pages) { "第 $it 頁" }
+        val speech = DocumentActionOutput.Speech(OcrScript.Chinese, chinese)
+        val english = DocumentActionOutput.Speech(OcrScript.Latin, buildDocumentText(pages))
+
+        assertEquals(MAX_TTS_CHARACTERS, chinese.value.length)
+        assertFalse(speech.truncated)
+        assertTrue(english.truncated)
+        assertEquals(chinese.value, speech.utterance)
+        assertEquals(OcrScript.Chinese, speech.script)
+    }
+
+    @Test
     fun speechTextIsExplicitNonEmptyStrictUtf8AndBounded() {
         assertNull(validatedSpeechText(" "))
         assertNull(validatedSpeechText("\ud800"))
@@ -1581,6 +1595,7 @@ class DocumentActionsTest {
                 uriLength = 65,
                 mimeType = "text/plain",
                 writeGranted = true,
+                ownedAuthority = "com.majkeylab.scanit.internal.fileprovider",
             ),
         )
         assertTrue(
@@ -1593,6 +1608,7 @@ class DocumentActionsTest {
                 uriLength = 31,
                 mimeType = null,
                 writeGranted = true,
+                ownedAuthority = "com.majkeylab.scanit.internal.fileprovider",
             ),
         )
         assertFalse(
@@ -1605,6 +1621,7 @@ class DocumentActionsTest {
                 uriLength = 18,
                 mimeType = "text/plain",
                 writeGranted = true,
+                ownedAuthority = "com.majkeylab.scanit.internal.fileprovider",
             ),
         )
         assertFalse(
@@ -1617,6 +1634,7 @@ class DocumentActionsTest {
                 uriLength = 31,
                 mimeType = "text/plain",
                 writeGranted = false,
+                ownedAuthority = "com.majkeylab.scanit.internal.fileprovider",
             ),
         )
         assertFalse(
@@ -1629,6 +1647,7 @@ class DocumentActionsTest {
                 uriLength = 37,
                 mimeType = "text/plain",
                 writeGranted = true,
+                ownedAuthority = "com.majkeylab.scanit.internal.fileprovider",
             ),
         )
         assertFalse(
@@ -1641,6 +1660,7 @@ class DocumentActionsTest {
                 uriLength = 46,
                 mimeType = "text/plain",
                 writeGranted = true,
+                ownedAuthority = "com.majkeylab.scanit.internal.fileprovider",
             ),
         )
         assertFalse(
@@ -1653,8 +1673,31 @@ class DocumentActionsTest {
                 uriLength = 31,
                 mimeType = "application/octet-stream",
                 writeGranted = true,
+                ownedAuthority = "com.majkeylab.scanit.internal.fileprovider",
             ),
         )
+    }
+
+    @Test
+    fun textExportRejectsItsOwnProviderForEveryDistribution() {
+        for (applicationId in listOf("com.majkeylab.scanit", "com.majkeylab.scanit.github", "com.majkeylab.scanit.internal")) {
+            val ownedAuthority = "$applicationId.fileprovider"
+            for (authority in listOf(ownedAuthority, ownedAuthority.uppercase())) {
+                assertFalse(
+                    isSafeTextExportDestination(
+                        scheme = "content",
+                        authority = authority,
+                        path = "/scan_share/Scan_fixture/appearance.txt",
+                        query = null,
+                        fragment = null,
+                        uriLength = 100,
+                        mimeType = "text/plain",
+                        writeGranted = true,
+                        ownedAuthority = ownedAuthority,
+                    ),
+                )
+            }
+        }
     }
 
     @Test

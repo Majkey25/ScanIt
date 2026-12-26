@@ -77,23 +77,55 @@ internal fun annotationsAtPoint(
     pageHeight: Float,
     toleranceFraction: Float,
     layoutAspectRatio: Float? = null,
+): Set<Int> = annotationsAlongSegment(items, point, point, pageWidth, pageHeight, toleranceFraction, layoutAspectRatio)
+
+internal fun annotationsAlongSegment(
+    items: List<PageAnnotation>,
+    from: AnnotationPoint,
+    to: AnnotationPoint,
+    pageWidth: Float,
+    pageHeight: Float,
+    toleranceFraction: Float,
+    layoutAspectRatio: Float? = null,
 ): Set<Int> {
     validatePageAnnotations(items)
     requireAnnotationPageSize(pageWidth, pageHeight)
     requireAnnotationLayoutAspectRatio(layoutAspectRatio)
     requireUnitFraction(toleranceFraction, "Hit tolerance")
     val tolerance = toleranceFraction.toDouble() * minOf(pageWidth, pageHeight)
-    val x = point.x.toDouble() * pageWidth
-    val y = point.y.toDouble() * pageHeight
+    val sweep = AnnotationSegment(
+        from.x.toDouble() * pageWidth, from.y.toDouble() * pageHeight,
+        to.x.toDouble() * pageWidth, to.y.toDouble() * pageHeight,
+    )
     return items.indices.filterTo(linkedSetOf()) { index ->
         when (val item = items[index]) {
-            is PageAnnotation.Ink -> inkContains(item, x, y, pageWidth, pageHeight, tolerance)
+            is PageAnnotation.Ink -> inkIntersects(item, sweep, pageWidth, pageHeight, tolerance)
             is PageAnnotation.Text -> {
                 val bounds = pageAnnotationTextBounds(item, pageWidth, pageHeight, layoutAspectRatio)
-                bounds != null && x >= bounds.left - tolerance && x <= bounds.right + tolerance &&
-                    y >= bounds.top - tolerance && y <= bounds.bottom + tolerance
+                bounds != null && sweep.clippedFractions(
+                    bounds.left - tolerance, bounds.top - tolerance, bounds.right + tolerance, bounds.bottom + tolerance,
+                ) != null
             }
         }
+    }
+}
+
+internal class AnnotationSegment(val x: Double, val y: Double, val endX: Double, val endY: Double) {
+    val dx = endX - x
+    val dy = endY - y
+
+    fun clippedFractions(left: Double, top: Double, right: Double, bottom: Double): ClosedFloatingPointRange<Double>? {
+        var start = 0.0
+        var end = 1.0
+        fun clip(direction: Double, distance: Double): Boolean {
+            if (direction == 0.0) return distance >= 0.0
+            val fraction = distance / direction
+            if (direction < 0.0) start = maxOf(start, fraction) else end = minOf(end, fraction)
+            return start <= end
+        }
+        if (!clip(-dx, x - left) || !clip(dx, right - x) ||
+            !clip(-dy, y - top) || !clip(dy, bottom - y)) return null
+        return start..end
     }
 }
 
@@ -120,46 +152,78 @@ private fun validateInk(ink: PageAnnotation.Ink) {
     requireUnitFraction(ink.widthFraction, "Stroke width", positive = true)
 }
 
-private fun inkContains(
+private fun inkIntersects(
     ink: PageAnnotation.Ink,
-    x: Double,
-    y: Double,
+    sweep: AnnotationSegment,
     width: Float,
     height: Float,
     tolerance: Double,
 ): Boolean {
     if (ink.color ushr 24 == 0) return false
     val radius = minOf(width, height).toDouble() * ink.widthFraction / 2
+    // Reject distant samples before projecting both sweep endpoints onto each ribbon.
+    val margin = radius + tolerance
+    val left = minOf(sweep.x, sweep.endX) - margin
+    val right = maxOf(sweep.x, sweep.endX) + margin
+    val top = minOf(sweep.y, sweep.endY) - margin
+    val bottom = maxOf(sweep.y, sweep.endY) + margin
     for (index in ink.points.indices) {
         val end = ink.points[index]
         val endX = end.x.toDouble() * width
         val endY = end.y.toDouble() * height
         val endRadius = radius * end.pressure
-        if (endRadius > 0 && hypot(x - endX, y - endY) <= endRadius + tolerance) return true
+        // A zero-pressure tip still belongs to the edge of an adjacent visible ribbon.
+        if (endRadius == 0.0 && (index == 0 || ink.points[index - 1].pressure == 0f) &&
+            (index == ink.points.lastIndex || ink.points[index + 1].pressure == 0f)) continue
+        if (endX in left..right && endY in top..bottom &&
+            distanceToSegment(endX - sweep.x, endY - sweep.y, sweep.dx, sweep.dy) <= endRadius + tolerance) return true
         if (index == 0) continue
         val start = ink.points[index - 1]
         val startRadius = radius * start.pressure
         if (startRadius == 0.0 && endRadius == 0.0) continue
         val startX = start.x.toDouble() * width
         val startY = start.y.toDouble() * height
+        if (startX < left && endX < left || startX > right && endX > right ||
+            startY < top && endY < top || startY > bottom && endY > bottom) continue
         val dx = endX - startX
         val dy = endY - startY
         val length = hypot(dx, dy)
         if (length == 0.0) continue
-        val along = ((x - startX) * dx + (y - startY) * dy) / length
-        val across = ((y - startY) * dx - (x - startX) * dy) / length
-        if (along in 0.0..length && abs(across) <= startRadius + (endRadius - startRadius) * along / length) {
-            return true
+        // In the stroke's local axes, a sweep missing both caps either touches the
+        // ribbon at a sweep endpoint or passes through it across the centre line.
+        fun along(x: Double, y: Double) = ((x - startX) * dx + (y - startY) * dy) / length
+        fun across(x: Double, y: Double) = ((y - startY) * dx - (x - startX) * dy) / length
+        val x0 = along(sweep.x, sweep.y)
+        val y0 = across(sweep.x, sweep.y)
+        if (touchesRibbon(x0, y0, length, startRadius, endRadius, tolerance)) return true
+        if (sweep.dx == 0.0 && sweep.dy == 0.0) continue
+        val x1 = along(sweep.endX, sweep.endY)
+        val y1 = across(sweep.endX, sweep.endY)
+        if (touchesRibbon(x1, y1, length, startRadius, endRadius, tolerance)) return true
+        if ((y0 < 0.0) != (y1 < 0.0)) {
+            val crossing = x0 + (x1 - x0) * (y0 / (y0 - y1))
+            if (crossing in 0.0..length) return true
         }
-        // Test the tapered ribbon edges too; nearest centre-line pressure can miss a wide end.
-        if (distanceToSegment(along, across - startRadius, length, endRadius - startRadius) <= tolerance ||
-            distanceToSegment(along, across + startRadius, length, startRadius - endRadius) <= tolerance
-        ) return true
     }
     return false
 }
 
+private fun touchesRibbon(
+    along: Double,
+    across: Double,
+    length: Double,
+    startRadius: Double,
+    endRadius: Double,
+    tolerance: Double,
+): Boolean {
+    val offset = abs(across)
+    if (along in 0.0..length && offset <= startRadius + (endRadius - startRadius) * along / length) return true
+    // Test the nearer sloping edge too; nearest centre-line pressure can miss a wide end.
+    return distanceToSegment(along, offset - startRadius, length, endRadius - startRadius) <= tolerance
+}
+
 private fun distanceToSegment(x: Double, y: Double, dx: Double, dy: Double): Double {
+    if (dx == 0.0 && dy == 0.0) return hypot(x, y)
     val fraction = ((x * dx + y * dy) / (dx * dx + dy * dy)).coerceIn(0.0, 1.0)
     return hypot(x - fraction * dx, y - fraction * dy)
 }
