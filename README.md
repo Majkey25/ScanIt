@@ -49,19 +49,19 @@ flowchart TD
 
 In **Recent scans**, search by the recorded PDF or image name or by the original scan ID.
 Sort by date, name or PDF size. Tap the share icon beside a scan to send its PDF.
-The list shows the last recorded exports. Files moved or deleted outside SeliaScan
+The list shows the last recorded exports. Files moved or deleted outside ScanGlint
 can have a different status. Recent previews are still temporary.
 
 On a multi-page scan, choose **All pages** under the preview to jump to a page.
 Open **File details** to inspect image dimensions.
 
-From a compatible version of SeliaLists, start a scan and confirm it to attach the new
-PDF. This shortcut uses the scanner's PDF directly. It skips SeliaScan's own text layer,
+From a compatible version of CodaCue, start a scan and confirm it to attach the new
+PDF. This shortcut uses the scanner's PDF directly. It skips ScanGlint's own text layer,
 automatic saving and history. Cancel to return without an attachment.
 
 ## v3.0.0 Searchable PDFs, faster processing
 
-Scans are now searchable. SeliaScan reads each page on your device and adds the
+Scans are now searchable. ScanGlint reads each page on your device and adds the
 words to the PDF as an invisible layer, so any PDF viewer can find and copy
 them. Recognition can miss accents and handwriting, so check important text.
 Redacted copies are read again after the black areas are burned in, and covered
@@ -281,7 +281,7 @@ be moved or removed from that result.
 
 The current stable release keeps the full Google scan editor with page previews,
 crop and rotate, and Google's filter gallery, then continues directly to the
-SeliaScan Result and sharing actions. The redundant intensity/shadow screen
+ScanGlint Result and sharing actions. The redundant intensity/shadow screen
 has been removed. The APK also includes the Recent scans dashboard, reusable
 visual signatures and stamps, measured and custom PDF size targets, and six
 selectable language modes. Settings now include a localized Buy Me a Coffee
@@ -290,10 +290,10 @@ after each change and survive navigation and updates. Shared files stay saved;
 delete exact copies explicitly from Recent scans. Visual signatures and stamps
 can be moved directly on a larger preview, resized and rotated with gestures, or
 fine-tuned from the collapsed Manual position panel.
-SeliaScan supports Android 10 and newer while keeping the same Google scanner,
+ScanGlint supports Android 10 and newer while keeping the same Google scanner,
 sharing, saving, and verified cleanup behavior.
 
-SeliaScan corrects page orientation only when recognized text provides reliable
+ScanGlint corrects page orientation only when recognized text provides reliable
 line-angle evidence. Ambiguous and textless pages keep the scanner orientation. Document Actions
 also contain local Smart cleanup and Manual cleanup. Smart cleanup improves paper
 contrast and removes likely edge fingers; Manual cleanup replaces user-drawn spots
@@ -314,7 +314,7 @@ Rescan, Sign / stamp, and Actions are compact accessible buttons, while File det
 PDF and image changes into compact Size, Format, and Location controls.
 Externally deleted PDF and image outputs are shown as Deleted and can be recreated
 directly with Save without reusing stale provider locations.
-After a full app restart, SeliaScan opens a fresh scanner session instead of reopening
+After a full app restart, ScanGlint opens a fresh scanner session instead of reopening
 the previously viewed Result; completed scans remain available from Recent.
 
 [Download SeliaScan v1.9.0](https://github.com/Majkey25/ScanIt/releases/tag/v1.9.0)

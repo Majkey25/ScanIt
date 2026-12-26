@@ -1,6 +1,6 @@
 # Third-party notices
 
-SeliaScan's original source is licensed under the MIT License. Third-party
+ScanGlint's original source is licensed under the MIT License. Third-party
 components keep their own licenses and terms.
 
 The `githubReleaseRuntimeClasspath` graph was inspected for SeliaScan 2.1.1 on
@@ -43,7 +43,7 @@ The ML Kit dependencies above are subject to the
 [ML Kit Terms of Service](https://developers.google.com/ml-kit/terms) and
 [Google APIs Terms of Service](https://developers.google.com/terms). Scanner UI,
 models, and related resources are delivered through Google Play services. A
-model may download before first use. SeliaScan processes scan content on-device
+model may download before first use. ScanGlint processes scan content on-device
 unless the user explicitly exports or shares it.
 
 Android, Google Play, Google Play services, and ML Kit are trademarks of Google
