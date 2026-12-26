@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f4f7f3">
+  <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>SeliaScan Web</title>
+  <title>SeliaScan Web · Scan to PDF</title>
   <link rel="icon" href="./icon.png">
   <link rel="apple-touch-icon" href="./icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -13,52 +14,99 @@
   <script type="module" src="./app.mjs"></script>
 </head>
 <body>
-  <header class="frame"><div class="brand"><img src="./icon.png" alt="" width="34" height="34">SeliaScan</div><span class="local">On this device</span></header>
-  <main class="frame">
-    <section class="scan-start" aria-label="Start scanning">
-    <h1>Scan to PDF</h1>
-    <p class="intro">Take a photo or choose images. Review the pages before you save.</p>
-    <div class="actions">
-      <button id="take" class="primary" type="button">Take photo</button>
-      <button id="choose" type="button">Choose images</button>
-      <input id="camera" type="file" accept="image/*" capture="environment" hidden>
-      <input id="files" type="file" accept="image/*" multiple hidden>
-    </div>
-    </section>
-    <p id="status" role="status" aria-live="polite"></p>
-    <section id="workspace" aria-label="Scan editor">
-    <div class="section"><div><h2>Scan editor</h2><span id="count" aria-live="polite">0 pages</span></div><button id="new" type="button" hidden>New scan</button></div>
-    <div id="preview" hidden><canvas id="large" aria-label="Selected scan page preview"></canvas></div>
-    <div id="filters" class="filters" hidden aria-label="Page cleanup"><button type="button" data-filter="original">Original</button><button type="button" data-filter="clean">Clean paper</button><button type="button" data-filter="mono">Black &amp; white</button></div>
-    <div id="empty"><svg width="42" height="42" viewBox="0 0 42 42" aria-hidden="true"><path d="M12 5h12l8 8v22H12z M24 5v8h8 M17 20h10 M17 26h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg><strong>No pages yet</strong><p>Take a photo or choose images to get started.</p></div>
-    <ol id="pages"></ol>
-    <section class="export" aria-labelledby="export-heading">
-      <h2 id="export-heading">Save your PDF</h2>
-      <div class="export-row"><label for="filename">File name<input id="filename" maxlength="80" value="SeliaScan" autocomplete="off"></label><label for="quality">PDF quality<select id="quality"><option value="standard">Standard</option><option value="compact">Smaller file</option><option value="high">High</option></select></label><button id="save" class="primary" type="button" disabled>Export PDF</button><button id="keep" type="button" disabled>Save to library</button><button id="share" type="button" hidden disabled>Share PDF</button></div>
-      <p>Scan images stay in this browser unless you export or share them. Unsaved changes are lost on close.</p>
-      </section>
-    </section>
-    <section class="library" aria-labelledby="recent-heading">
-      <h2 id="recent-heading">Recent scans</h2><p id="library-empty">Save a scan to reopen and edit it here.</p>
-      <ul id="recent"></ul>
-      <p class="storage-note">Saved scans stay in this browser. Export important PDFs: clearing site data can remove this library.</p>
-    </section>
-    <footer><a href="../privacy.html">SeliaScan privacy policy</a></footer>
-  </main>
-  <template id="page">
-    <li class="page">
-      <button class="thumb" type="button" data-action="select"><canvas aria-hidden="true"></canvas></button>
-      <div class="page-details">
-        <h3></h3><div class="page-actions">
-          <button type="button" data-action="up" title="Move page earlier">↑</button><button type="button" data-action="down" title="Move page later">↓</button>
-          <button type="button" data-action="rotate">Rotate</button><button type="button" data-action="remove">Remove</button>
-        </div>
-        <details><summary>Crop edges</summary><div class="crop">
-          <label>Top <input aria-label="Crop top" type="range" min="0" max="40" value="0" data-edge="top"></label><label>Right <input aria-label="Crop right" type="range" min="0" max="40" value="0" data-edge="right"></label>
-          <label>Bottom <input aria-label="Crop bottom" type="range" min="0" max="40" value="0" data-edge="bottom"></label><label>Left <input aria-label="Crop left" type="range" min="0" max="40" value="0" data-edge="left"></label>
-        </div></details>
+  <header><a class="brand" href="../" target="_blank" rel="noopener"><img src="./icon.png" alt="" width="34" height="34">SeliaScan</a>
+    <a href="../privacy.html#web" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8 12l3 3 5-6"/></svg>Privacy</a>
+  </header>
+  <main>
+    <noscript>Turn on JavaScript to process images on this device.</noscript>
+    <section id="start" aria-label="Start scanning">
+      <div id="intro">
+        <svg viewBox="0 0 320 256" aria-hidden="true" class="art">
+          <g transform="rotate(-10 160 124)">
+            <rect x="76" y="34" width="160" height="203" rx="8" fill="#93b9aa"/>
+            <rect x="84" y="22" width="160" height="207" rx="7" fill="#164b41"/>
+          </g>
+          <g transform="rotate(5 160 128)">
+            <path fill="#fff" d="M90 14h128l30 29v190H90z"/>
+            <path fill="#bdd8cc" d="M218 14v29h30z"/>
+            <path stroke="#124d42" stroke-width="8" d="M111 52h53M111 199h43"/>
+            <path stroke="#aac3bb" stroke-width="5" d="M111 70h93M111 86h114M111 102h82M111 118h110M111 134h83M111 150h105M111 166h75"/>
+            <circle cx="206" cy="197" r="20" fill="#ffe2a2"/>
+            <path d="m197 197 6 6 12-14" stroke="#674714" stroke-width="4" fill="none"/>
+          </g>
+          <path stroke="#12735e" stroke-width="5" stroke-linecap="round" fill="none" d="M45 79V50h28M247 50h28v29M45 180v29h28M247 209h28v-29"/>
+          <path stroke="#41d6ae" stroke-width="4" stroke-linecap="round" d="M33 126h254"/>
+        </svg>
+        <div><h1>Scan to PDF</h1><p>Photograph a document or choose images. Crop, clean and combine up to 16 pages.</p></div>
       </div>
-    </li>
-  </template>
+      <div class="row actions">
+        <button id="take" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4q1 0 1 1v12q0 1-1 1H3q-1 0-1-1V7q0-1 1-1z"/><circle cx="12" cy="13" r="4"/></svg>Take photo</button>
+        <button id="choose"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m4 18 5-5 3 3 4-5 5 6"/></svg>Choose images</button>
+        <input id="camera" type="file" accept="image/*" capture="environment" hidden>
+        <input id="files" type="file" accept="image/*" multiple hidden>
+      </div>
+      <div id="help"><p>Images stay on this device until you export. Use the Android app for sensitive documents.</p>
+        <button class="link" id="open">Open a saved draft</button>
+      </div>
+      <input id="draft" type="file" hidden>
+    </section>
+    <p id="status" role="status"></p>
+    <section id="workspace" aria-label="Scan editor" hidden>
+      <div class="viewer">
+        <div class="row heading"><h1 id="count"></h1><button id="new" class="link">New scan</button></div>
+        <div id="preview"><canvas id="large" aria-label="Selected page preview"></canvas></div>
+        <div id="pages" role="group" aria-label="Select a page"></div>
+        <div id="tools" class="row">
+          <button id="up" aria-label="Move earlier" title="Move earlier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+          <button id="down" aria-label="Move later" title="Move later"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+          <button id="rotate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6m6 0a8.5 8.5 0 1 0 0 5"/></svg>Rotate</button>
+          <button id="remove">Remove</button>
+        </div>
+      </div>
+      <div class="settings">
+        <div id="filters" class="row" role="group" aria-label="Page filter">
+          <button data-filter="original">Original</button><button data-filter="clean">Clean paper</button><button data-filter="mono">B&amp;W</button>
+        </div>
+        <div class="row"><button id="all" class="link">Apply filter to all</button><button class="link" id="reset">Reset page</button></div>
+        <details id="crop"><summary>Crop edges</summary><div class="crop">
+          <label>Top <output></output><input type="range" min="0" max="40" value="0" data-edge="top"></label>
+          <label>Right <output></output><input type="range" min="0" max="40" value="0" data-edge="right"></label>
+          <label>Bottom <output></output><input type="range" min="0" max="40" value="0" data-edge="bottom"></label>
+          <label>Left <output></output><input type="range" min="0" max="40" value="0" data-edge="left"></label>
+        </div></details>
+        <div class="export">
+          <label>File name<input id="filename" maxlength="80" value="SeliaScan" autocomplete="off" spellcheck="false" autocorrect="off"></label>
+          <div class="row">
+            <label>Paper<select id="paper"><option value="a4">A4</option><option value="letter">US Letter</option><option value="fit">Fit image</option></select></label>
+            <label>Quality<select id="quality"><option value="standard">Standard</option><option value="compact">Smaller file</option><option value="high">High</option></select></label>
+          </div>
+          <button id="save" class="primary" disabled>Create PDF</button>
+          <div id="ready" hidden>
+            <div class="row"><a class="primary" id="download" download>Download PDF</a><button id="share" hidden>Share PDF</button></div>
+            <p id="size"></p>
+          </div>
+          <p id="result" role="status"></p>
+          <details><summary>Save editable draft</summary><p>Drafts include uncropped images and are not encrypted. Store privately in Files. Share the PDF instead.</p><button id="keep">Download draft</button></details>
+        </div>
+      </div>
+    </section>
+    <aside>
+      <details><summary>Scanning on iPhone or iPad</summary>
+        <p>Use Safari. Choose images up to 20 MiB each. If a photo fails, try JPEG or PNG. Select a thumbnail to edit that page.</p>
+        <p>Choose Create PDF, then Share PDF and Save to Files, or use Download PDF. Save before closing or switching apps. The browser may discard this tab.</p>
+        <p>For quick access use Safari’s Share menu and Add to Home Screen. Load once online for offline use. The PDF contains images only.</p>
+      </details>
+      <details id="legacy"><summary>Find older browser scans</summary>
+        <p>This browser’s old library shares storage with other sites on majkey25.github.io. Download important copies before deleting them.</p>
+        <button id="lookup">Check this browser</button><p id="library-empty" role="status"></p><ul id="recent"></ul>
+      </details>
+    </aside>
+    <footer>
+      <a href="../privacy.html#web" target="_blank" rel="noopener">Privacy policy</a>
+      <a href="../terms.html#web" target="_blank" rel="noopener">Terms</a>
+      <a href="../cookies.html" target="_blank" rel="noopener">Storage</a>
+      <a href="../license.txt" target="_blank" rel="noopener">License</a>
+    </footer>
+  </main>
 </body>
 </html>

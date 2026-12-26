@@ -148,14 +148,17 @@ internal object BitonalPdfWriter {
         val deflater = Deflater(Deflater.BEST_COMPRESSION, false)
         try {
             val compressed = DeflaterOutputStream(output, deflater, COMPRESSION_BUFFER_SIZE)
+            // Submit blocks to zlib instead of crossing into native code for every row.
+            val blocks = BufferedOutputStream(compressed, COMPRESSION_BUFFER_SIZE)
             repeat(page.height) { row ->
                 throwIfBitonalPdfCancelled(isCancelled)
                 grayscale.fill(WHITE)
                 page.readRow(row, grayscale)
                 packRow(grayscale, packed)
-                compressed.write(packed)
+                blocks.write(packed)
             }
             throwIfBitonalPdfCancelled(isCancelled)
+            blocks.flush()
             compressed.finish()
         } finally {
             try {

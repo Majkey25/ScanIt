@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.2.0] - 2026-12-26
+
+* Find scans and exported images without typing Latin accents. File names and IDs stay unchanged.
+* Read black-and-white PDF pixels in small strips and buffer writes to the compressor.
+* Scan in Safari, apply filters across pages and save A4, US Letter or image-sized PDFs. Download editable drafts privately and recover old browser scans on demand.
+
 ## [3.1.0] - 2026-12-26
 
 * Find recent scans by name, sort by date, name or PDF size, and share a PDF from the list.

@@ -42,6 +42,14 @@ class ScanLibraryTest {
         assertEquals("Deleted.pdf", scan.savedPdfDisplayName)
     }
 
+    @Test fun typingWithoutDiacriticsMatchesRecordedNamesAndPageExports() {
+        val notes = first.copy(displayName = "Příliš žluťoučký.pdf", imageNames = listOf("Účet_02.jpg"))
+        for (query in listOf("prilis", "ZLUTOUCKY", "ucet_02", "ÚČET", "U\u0301c\u030cet")) {
+            assertEquals(listOf(notes), listOf(notes, second).visibleScans(query, ScanOrder.Newest))
+        }
+        assertTrue(listOf(notes.copy(displayName = "は")).visibleScans("ば", ScanOrder.Name).isEmpty())
+    }
+
     @Test fun onlyListsCanRequestANewPdfInRelease() {
         val lists = "com.majkeylab.sheetset"
         assertTrue(acceptsScanRequest(SCAN_PDF_ACTION, lists, false))
