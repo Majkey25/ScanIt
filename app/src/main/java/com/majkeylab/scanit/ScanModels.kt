@@ -1418,12 +1418,15 @@ internal sealed interface DocumentActionOutput {
 
     data class Codes(val values: List<DetectedCode>) : DocumentActionOutput
 
-    data object FindReady : DocumentActionOutput
+    data class FindReady(val script: OcrScript) : DocumentActionOutput
 
-    data class Speech(
-        val hasText: Boolean,
-        val truncated: Boolean,
-    ) : DocumentActionOutput
+    class Speech(val script: OcrScript, source: Text) : DocumentActionOutput {
+        // Keep the preview's exact length and headings across locale changes.
+        val utterance = validatedSpeechText(source.value)
+        val hasText = utterance != null
+        val truncated =
+            source.truncated || (utterance != null && utterance.length < source.value.trim().length)
+    }
 
     data class WhiteboardPreview(
         val before: Bitmap,

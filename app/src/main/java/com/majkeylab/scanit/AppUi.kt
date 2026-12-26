@@ -1509,7 +1509,7 @@ private fun DocumentActionStateDialog(
     var selectedContactIndexes by remember(entities) { mutableStateOf(emptySet<Int>()) }
     var ttsDisclosureAccepted by remember(speech) { mutableStateOf(false) }
     var showTtsDisclosure by remember(speech) { mutableStateOf(false) }
-    val findReady = completed?.output == DocumentActionOutput.FindReady
+    val findReady = completed?.output is DocumentActionOutput.FindReady
     val matches by
         produceState(emptyList<TextMatch>(), query, findReady) {
             value =
@@ -1552,7 +1552,7 @@ private fun DocumentActionStateDialog(
                         when (state.output) {
                             is DocumentActionOutput.Text -> stringResource(R.string.extracted_text)
                             is DocumentActionOutput.Codes -> stringResource(R.string.detected_codes)
-                            DocumentActionOutput.FindReady -> stringResource(R.string.find_text)
+                            is DocumentActionOutput.FindReady -> stringResource(R.string.find_text)
                             is DocumentActionOutput.Speech -> stringResource(R.string.read_aloud)
                             is EntityCandidates -> stringResource(R.string.receipt_candidates)
                             is DocumentActionOutput.WhiteboardPreview ->
@@ -1592,7 +1592,7 @@ private fun DocumentActionStateDialog(
                                 ?.let { url -> "${code.value}\n$url" }
                                 ?: code.value
                         }.takeIf { it.isNotEmpty() }
-                    DocumentActionOutput.FindReady,
+                    is DocumentActionOutput.FindReady,
                     is DocumentActionOutput.Speech,
                     -> null
                     is EntityCandidates ->
@@ -1715,7 +1715,7 @@ private fun DocumentActionStateDialog(
                                     }
                                 }
                             }
-                        DocumentActionOutput.FindReady ->
+                        is DocumentActionOutput.FindReady ->
                             LazyColumn(
                                 modifier = Modifier.heightIn(max = maxContentHeight),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),

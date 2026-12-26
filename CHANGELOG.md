@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.4.1] - 2026-12-26
+
+* On Android 10 through 12L, automatic text recognition and page headings now follow the app language. Manual recognition choices still take priority.
+* Automatic read-aloud requests a Taiwan voice for Traditional Chinese and a mainland Chinese voice for Simplified Chinese. Voice availability depends on the device.
+* Find and Read aloud keep the text they recognized if you change the app language while the result is open.
+
 ## [3.4.0] - 2026-12-26
 
 * Process shadows, page contrast and Smart cleanup in Blood on ARM64 Android devices. Other devices keep using the Kotlin filters.
