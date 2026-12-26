@@ -1,0 +1,54 @@
+namespace scan
+
+priv fn check_pixel(input: u32, output: u32, intensity: u32) needs { std.test.Asserts } {
+    assert output >> 24 == input >> 24
+    if intensity == 100 {
+        let rgb = output & 0xFFFFFF
+        assert rgb == 0 || rgb == 0xFFFFFF
+    }
+}
+
+test "each grayscale pixel consumes one histogram entry" (seed: u64, mut t: std.Tape) {
+    let input: [u32; 35] = [0; 35]
+    for pixel in mut input { pixel = t.pick(4294967296).to_u32() }
+    let gray: [u32; 35] = [0; 35]
+    let counts: [u32; 256] = [0; 256]
+    let tones: [u32; 0] = []
+    let empty: [u8; 0] = []
+    assert scan_band(input, mut counts, mut tones, input[0..0], empty, 7, 5, 0, 5, HISTOGRAM, 100, 0) == 1
+    assert scan_band(input, mut gray, mut tones, input[0..0], empty, 7, 5, 0, 5, GRAYSCALE, 100, 0) == 1
+    for i in 0..gray.len() {
+        let tone = gray[i] & 255
+        assert gray[i] >> 24 == input[i] >> 24
+        assert (gray[i] & 0xFFFFFF) == tone * 0x010101
+        assert counts[tone.to_u64()] > 0
+        counts[tone.to_u64()] -= 1
+    }
+    for count in counts { assert count == 0 }
+}
+
+// The first and last rows of each Whiteboard input band are its halo.
+test "splitting a whiteboard into two bands preserves every pixel" (seed: u64, mut t: std.Tape) {
+    let input: [u32; 49] = [0; 49]
+    for pixel in mut input { pixel = t.pick(4294967296).to_u32() }
+    let full: [u32; 49] = [0; 49]
+    let part: [u32; 49] = [0; 49]
+    let tones: [u32; 49] = [0; 49]
+    let empty: [u8; 0] = []
+    let split = 1 + t.pick(4)
+    let threshold = t.pick(256).to_u32()
+    let intensity = if t.pick(2) == 1 { 100 } else { (1 + t.pick(99)).to_u32() }
+    assert scan_band(input, mut full, mut tones, input[0..0], empty,
+                     7, 5, 0, 5, WHITEBOARD, intensity, threshold) == 1
+    for half in 0..2 {
+        let start = if half == 0 { 0 } else { split }
+        let end = if half == 0 { split } else { 5 }
+        assert scan_band(input[start * 7..(end + 2) * 7], mut part, mut tones, input[0..0], empty,
+                         7, 5, start.to_u32(), (end - start).to_u32(), WHITEBOARD, intensity, threshold) == 1
+        for i in 7..(end - start + 1) * 7 {
+            let source = start * 7 + i
+            assert part[i] == full[source]
+            check_pixel(input[source], part[i], intensity)
+        }
+    }
+}

@@ -39,6 +39,11 @@ jobs:
         with:
           cache-provider: basic
 
+      - name: Test Android and web pixel properties
+        run: |
+          (cd blood && blood test --engine vm)
+          (cd web/blood && blood test --engine vm)
+
       - name: Test WebAssembly and JavaScript filters
         run: node --test web/*.test.mjs
 

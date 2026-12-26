@@ -4,29 +4,11 @@ import { execFileSync } from 'node:child_process';
 import { cleanPixels, cleanPixelsJs } from '../docs/app/document.mjs';
 import { tryBlood } from '../docs/app/paper.mjs';
 import binary from '../docs/app/paper-bytes.mjs';
-
-// Keep the original arithmetic as an independent oracle for both optimized paths.
-function reference(input, mode) {
-  const output = input.slice();
-  const luma = i => Math.round((54 * input[i] + 183 * input[i + 1] + 19 * input[i + 2]) / 256);
-  const histogram = new Uint32Array(256);
-  for (let i = 0; i < input.length; i += 4) histogram[luma(i)]++;
-  let white = 255, count = 0;
-  for (; white >= 155; white--) {
-    count += histogram[white];
-    if (count >= Math.ceil(input.length / 4 * .2)) break;
-  }
-  for (let i = 0; i < input.length; i += 4) {
-    const gray = luma(i);
-    const result = mode === 'mono' ? (gray < 164 ? 0 : 255) :
-      Math.round(255 * (gray - 25) / (white - 25));
-    output[i] = output[i + 1] = output[i + 2] = result;
-  }
-  return output;
-}
+import { cleanPixels as reference } from './paper-reference.mjs';
 
 function compare(input, mode) {
-  const expected = reference(input, mode);
+  const expected = input.slice();
+  reference(expected, mode);
   const wasm = input.slice(), js = input.slice();
   assert.equal(tryBlood(wasm, mode), true);
   cleanPixelsJs(js, mode);
