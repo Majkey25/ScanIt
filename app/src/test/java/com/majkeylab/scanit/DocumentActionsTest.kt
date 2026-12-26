@@ -1581,6 +1581,7 @@ class DocumentActionsTest {
                 uriLength = 65,
                 mimeType = "text/plain",
                 writeGranted = true,
+                ownedAuthority = "com.majkeylab.scanit.internal.fileprovider",
             ),
         )
         assertTrue(
@@ -1593,6 +1594,7 @@ class DocumentActionsTest {
                 uriLength = 31,
                 mimeType = null,
                 writeGranted = true,
+                ownedAuthority = "com.majkeylab.scanit.internal.fileprovider",
             ),
         )
         assertFalse(
@@ -1605,6 +1607,7 @@ class DocumentActionsTest {
                 uriLength = 18,
                 mimeType = "text/plain",
                 writeGranted = true,
+                ownedAuthority = "com.majkeylab.scanit.internal.fileprovider",
             ),
         )
         assertFalse(
@@ -1617,6 +1620,7 @@ class DocumentActionsTest {
                 uriLength = 31,
                 mimeType = "text/plain",
                 writeGranted = false,
+                ownedAuthority = "com.majkeylab.scanit.internal.fileprovider",
             ),
         )
         assertFalse(
@@ -1629,6 +1633,7 @@ class DocumentActionsTest {
                 uriLength = 37,
                 mimeType = "text/plain",
                 writeGranted = true,
+                ownedAuthority = "com.majkeylab.scanit.internal.fileprovider",
             ),
         )
         assertFalse(
@@ -1641,6 +1646,7 @@ class DocumentActionsTest {
                 uriLength = 46,
                 mimeType = "text/plain",
                 writeGranted = true,
+                ownedAuthority = "com.majkeylab.scanit.internal.fileprovider",
             ),
         )
         assertFalse(
@@ -1653,8 +1659,31 @@ class DocumentActionsTest {
                 uriLength = 31,
                 mimeType = "application/octet-stream",
                 writeGranted = true,
+                ownedAuthority = "com.majkeylab.scanit.internal.fileprovider",
             ),
         )
+    }
+
+    @Test
+    fun textExportRejectsItsOwnProviderForEveryDistribution() {
+        for (applicationId in listOf("com.majkeylab.scanit", "com.majkeylab.scanit.github", "com.majkeylab.scanit.internal")) {
+            val ownedAuthority = "$applicationId.fileprovider"
+            for (authority in listOf(ownedAuthority, ownedAuthority.uppercase())) {
+                assertFalse(
+                    isSafeTextExportDestination(
+                        scheme = "content",
+                        authority = authority,
+                        path = "/scan_share/Scan_fixture/appearance.txt",
+                        query = null,
+                        fragment = null,
+                        uriLength = 100,
+                        mimeType = "text/plain",
+                        writeGranted = true,
+                        ownedAuthority = ownedAuthority,
+                    ),
+                )
+            }
+        }
     }
 
     @Test
