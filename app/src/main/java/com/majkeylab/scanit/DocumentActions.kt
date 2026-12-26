@@ -870,9 +870,11 @@ internal fun isSafeTextExportDestination(
     uriLength: Int,
     mimeType: String?,
     writeGranted: Boolean,
+    ownedAuthority: String,
 ): Boolean =
     scheme == "content" &&
         !authority.isNullOrBlank() &&
+        !authority.equals(ownedAuthority, ignoreCase = true) &&
         authority.length <= 255 &&
         authority.all(Char::isSafeContentAuthorityCharacter) &&
         !path.isNullOrBlank() &&

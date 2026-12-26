@@ -3822,6 +3822,10 @@ internal class ScanViewModel(
                         withContext(Dispatchers.IO) {
                             val resolver = getApplication<Application>().contentResolver
                             val destination = Uri.parse(selection.uri)
+                            val ownedAuthority = "${getApplication<Application>().packageName}.fileprovider"
+                            if (destination.authority.equals(ownedAuthority, ignoreCase = true)) {
+                                return@withContext false
+                            }
                             val mimeType = resolver.getType(destination)
                             if (
                                 !isSafeTextExportDestination(
@@ -3835,6 +3839,7 @@ internal class ScanViewModel(
                                     writeGranted =
                                         selection.grantFlags and
                                             Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0,
+                                    ownedAuthority = ownedAuthority,
                                 )
                             ) {
                                 false
