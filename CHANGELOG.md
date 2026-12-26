@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.0] - 2026-12-26
+
+* Find recent scans by name, sort by date, name or PDF size, and share a PDF from the list.
+* Recent scans now shows recorded output names and formats. It keeps the original scan ID for opening and deletion.
+* Jump to a page from the new **All pages** overview. Image dimensions load only when you open file details.
+* Start a scan from a compatible SeliaLists app and return the new PDF directly to that app.
+
 ## [3.0.0] - 2026-12-23
 
 ### New

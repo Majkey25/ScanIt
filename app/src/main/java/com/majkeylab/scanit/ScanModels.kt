@@ -333,6 +333,9 @@ internal fun imageOutputDisplayName(
     return "${baseName}_${page.toString().padStart(2, '0')}.$extension"
 }
 
+internal fun scanDisplayName(cacheId: String, pdfName: String?, images: List<Pair<Int, String?>>): String =
+    pdfName?.takeIf { it.isNotBlank() } ?: imageOutputBaseName(images) ?: cacheId
+
 internal fun imageOutputBaseName(displayNames: List<Pair<Int, String?>>): String? {
     if (displayNames.isEmpty()) return null
     val baseNames =
@@ -764,6 +767,13 @@ internal data class SavedScan(
     val savedImagesDeleteVerified: Boolean = false,
     val unknownOutputCreateAcknowledgement: UnknownOutputCreateAcknowledgement? = null,
 ) {
+    val resultTitle: String
+        get() = scanDisplayName(
+            cached.baseName,
+            savedPdfDisplayName.takeIf { savedPdf != null && !savedPdfDeleted },
+            if (savedImagesDeleted) emptyList() else savedImages.map { it.page to it.displayName },
+        )
+
     val galleryPages: List<Uri>
         get() = savedImages.map(SavedImageOutput::uri)
 

@@ -755,7 +755,7 @@ class RecentScanTest {
     }
 
     @Test
-    fun validMetadataControlsRecentTimeAndExposesOnlyOutputKindKnowledge() =
+    fun recentListUsesPublishedNamesButKeepsOriginalCacheIdentity() =
         withShareRoot { root ->
             val id = "Scan_with_outputs"
             val directory = createEntry(root, id, pageCount = 2)
@@ -768,6 +768,8 @@ class RecentScanTest {
                         PdfOutputRef(
                             "content://media/downloads/1",
                             null,
+                            displayName = "Invoice.pdf",
+                            mimeType = "application/pdf",
                             byteLength = 1L,
                             sha256 = "00".repeat(32),
                         ),
@@ -776,6 +778,8 @@ class RecentScanTest {
                             ImageOutputRef(
                                 1,
                                 "content://media/images/1",
+                                displayName = "Notes_01.jpg",
+                                mimeType = "image/jpeg",
                                 byteLength = 1L,
                                 sha256 = "11".repeat(32),
                             ),
@@ -788,6 +792,10 @@ class RecentScanTest {
 
             assertEquals(Instant.ofEpochMilli(100L), recent.createdAt)
             assertEquals(entryId, recent.entryId)
+            assertEquals("Invoice.pdf", recent.displayName)
+            assertEquals(id, recent.cacheId)
+            assertEquals(listOf("Notes_01.jpg"), recent.imageNames)
+            assertEquals(listOf(recent), listOf(recent).visibleScans("notes_01.JPG", ScanOrder.Name))
             assertTrue(recent.hasSavedPdf)
             assertEquals(1, recent.savedImageCount)
             assertEquals(entryId, cached.entryId)

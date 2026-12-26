@@ -22,6 +22,7 @@ class ScanApplication : Application() {
                 throw IOException("Orphaned input staging could not be removed")
             }
         }
+        pruneScanResults(cacheDir, System.currentTimeMillis())
         scanCacheBudget = ScanCacheBudget(cacheDir)
         getSystemService(ActivityManager::class.java)?.let { manager ->
             val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)

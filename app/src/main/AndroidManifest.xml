@@ -42,6 +42,15 @@
             android:process=":pdf_import" />
 
         <activity
+            android:name=".ScanPdfActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.majkeylab.scanit.action.SCAN_PDF" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name=".MainActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">

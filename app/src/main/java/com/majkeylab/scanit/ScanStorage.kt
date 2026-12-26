@@ -1550,21 +1550,22 @@ private fun readCacheEntry(
         readOutputMetadata(directory, cacheId, orderedPages.size)
     val outputs =
         (outputMetadataReadResult as? OutputMetadataReadResult.Valid)?.metadata
+    val exportedPdf = outputs?.pdf?.takeIf { !it.pending && it.outputFingerprint() != null }
+    val exportedImages = outputs?.images.orEmpty().takeIf { images ->
+        images.all { !it.pending && it.outputFingerprint() != null }
+    }.orEmpty()
     val recent =
         RecentScan(
             cacheId = cacheId,
-            displayName = cacheId,
+            displayName = scanDisplayName(cacheId, exportedPdf?.displayName, exportedImages.map { it.page to it.displayName }),
+            imageNames = exportedImages.mapNotNull { it.displayName },
             createdAt = Instant.ofEpochMilli(outputs?.createdAtEpochMs ?: directory.lastModified()),
             pageCount = orderedPages.size,
             pdfBytes = exactPdf.length(),
             firstPage = orderedPages.first(),
             entryId = outputs?.entryId,
-            hasSavedPdf = outputs?.pdf?.let { !it.pending && it.outputFingerprint() != null } == true,
-            savedImageCount =
-                outputs?.images?.takeIf {
-                    it.isNotEmpty() &&
-                        it.all { image -> !image.pending && image.outputFingerprint() != null }
-                }?.size ?: 0,
+            hasSavedPdf = exportedPdf != null,
+            savedImageCount = exportedImages.size,
             removeRecentPending = outputs?.removeRecentPending == true,
         )
     return ParsedCacheEntry(

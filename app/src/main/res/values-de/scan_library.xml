@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_scans">Nach Name suchen</string>
+    <string name="close_search">Suche schließen</string>
+    <string name="sort_scans">Scans sortieren</string>
+    <string name="scans_newest">Neueste zuerst</string>
+    <string name="scans_by_name">Name (A–Z)</string>
+    <string name="scans_largest">Größte PDF zuerst</string>
+    <string name="no_matching_scans">Keine Scans mit diesem Namen.</string>
+    <string name="export_pdf">Als PDF exportiert</string>
+    <string name="export_images">Als Bilder exportiert</string>
+    <string name="export_both">PDF und Bilder exportiert</string>
+    <string name="share_named_scan">PDF von %1$s teilen</string>
+</resources>

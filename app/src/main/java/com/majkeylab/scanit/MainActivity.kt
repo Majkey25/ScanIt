@@ -63,7 +63,7 @@ private const val OUTPUT_TREE_INTENT_FLAGS =
 private const val LEGACY_APP_LANGUAGE_PREFS = "legacy_app_language"
 private const val LEGACY_APP_LANGUAGE = "language_tag"
 
-private fun localizedLegacyContext(context: Context): Context {
+internal fun localizedLegacyContext(context: Context): Context {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return context
     val languageTag =
         context.getSharedPreferences(LEGACY_APP_LANGUAGE_PREFS, Context.MODE_PRIVATE)
