@@ -378,9 +378,9 @@ source, release artifacts, and real-device workflows.
 
 ## Install
 
-Download the
-[SeliaScan 2.0.1 GitHub APK](https://github.com/Majkey25/ScanIt/releases/download/v2.0.1/SeliaScan-v2.0.1-FULL-GITHUB.apk).
-SeliaScan supports Android 10 and newer.
+On Android 10 or newer, open the [latest stable release](https://github.com/Majkey25/ScanIt/releases/latest)
+and download the SeliaScan file ending in `.apk` under **Assets**. Open the APK
+on your phone to install it. The `.aab` file is for Google Play distribution.
 
 Google Play services may download the scanner and recognition modules before
 their first use. This repository builds the full GitHub and Google Play editions.
