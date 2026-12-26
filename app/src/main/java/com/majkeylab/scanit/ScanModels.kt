@@ -333,6 +333,9 @@ internal fun imageOutputDisplayName(
     return "${baseName}_${page.toString().padStart(2, '0')}.$extension"
 }
 
+internal fun scanDisplayName(cacheId: String, pdfName: String?, images: List<Pair<Int, String?>>): String =
+    pdfName?.takeIf { it.isNotBlank() } ?: imageOutputBaseName(images) ?: cacheId
+
 internal fun imageOutputBaseName(displayNames: List<Pair<Int, String?>>): String? {
     if (displayNames.isEmpty()) return null
     val baseNames =

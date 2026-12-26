@@ -647,7 +647,11 @@ private fun ResultScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             CompactTopBar(
-                title = scan.savedPdfDisplayName ?: scan.cached.baseName,
+                title = remember(scan.cached.baseName, scan.savedPdfDisplayName, scan.savedImages) {
+                    scanDisplayName(
+                        scan.cached.baseName, scan.savedPdfDisplayName, scan.savedImages.map { it.page to it.displayName },
+                    )
+                },
                 onRecent = onRecent,
                 onSettings = onSettings,
                 actionsEnabled = actionsEnabled,
@@ -3453,7 +3457,7 @@ private fun RecentControls(
         if (searching || query.isNotEmpty()) {
             OutlinedTextField(
                 value = query,
-                onValueChange = { onQuery(it.take(128)) },
+                onValueChange = { onQuery(it.take(MAX_PROVIDER_DISPLAY_NAME_LENGTH)) },
                 enabled = enabled,
                 singleLine = true,
                 label = { Text(stringResource(R.string.search_scans)) },

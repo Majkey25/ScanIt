@@ -17,6 +17,7 @@ import org.json.JSONObject
 internal const val OUTPUT_METADATA_FILE_NAME = "outputs.json"
 internal const val OUTPUT_METADATA_TEMP_FILE_NAME = ".outputs.json.tmp"
 internal const val MAX_OUTPUT_METADATA_BYTES = 64 * 1024
+internal const val MAX_PROVIDER_DISPLAY_NAME_LENGTH = 255
 
 internal const val OUTPUT_METADATA_VERSION = 3
 private const val OUTPUT_METADATA_VERSION_2 = 2
@@ -646,7 +647,7 @@ internal fun isContentUri(value: String): Boolean {
 }
 
 internal fun isProviderDisplayName(value: String?): Boolean =
-    value != null && value.length in 1..255 && value.none(Char::isISOControl)
+    value != null && value.length in 1..MAX_PROVIDER_DISPLAY_NAME_LENGTH && value.none(Char::isISOControl)
 
 internal fun isSafeOutputDisplayName(value: String): Boolean =
     isProviderDisplayName(value) && value != "." && value != ".." && '/' !in value && '\\' !in value

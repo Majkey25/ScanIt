@@ -109,6 +109,14 @@ class ScanPdfActivity : ComponentActivity() {
         }
         waitingForScanner = savedInstanceState?.getBoolean("waiting") == true
         if (waitingForScanner) return
+        if (BuildConfig.FLAVOR == "play") {
+            checkPlayAgeSignalsOnLaunch(::startScanner)
+        } else {
+            startScanner()
+        }
+    }
+
+    private fun startScanner() {
         try {
             val settings = SettingsStore(this).load()
             val options = GmsDocumentScannerOptions.Builder()

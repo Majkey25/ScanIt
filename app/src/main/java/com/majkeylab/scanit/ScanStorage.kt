@@ -1554,11 +1554,10 @@ private fun readCacheEntry(
     val exportedImages = outputs?.images.orEmpty().takeIf { images ->
         images.all { !it.pending && it.outputFingerprint() != null }
     }.orEmpty()
-    val imageName = imageOutputBaseName(exportedImages.map { it.page to it.displayName })
     val recent =
         RecentScan(
             cacheId = cacheId,
-            displayName = exportedPdf?.displayName?.takeIf { it.isNotBlank() } ?: imageName ?: cacheId,
+            displayName = scanDisplayName(cacheId, exportedPdf?.displayName, exportedImages.map { it.page to it.displayName }),
             imageNames = exportedImages.mapNotNull { it.displayName },
             createdAt = Instant.ofEpochMilli(outputs?.createdAtEpochMs ?: directory.lastModified()),
             pageCount = orderedPages.size,

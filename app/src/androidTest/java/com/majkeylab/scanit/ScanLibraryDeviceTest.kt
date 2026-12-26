@@ -29,8 +29,10 @@ class ScanLibraryDeviceTest {
 
     @Test fun filteredShareUsesTheMatchingEntryAndOverviewSkipsIntermediatePages() {
         val pages = List(12) { File(context.cacheDir, "test-$it.jpg") }
+        val commonPrefix = "a".repeat(250)
         val scans = listOf("Notes", "Invoice").mapIndexed { index, name ->
-            RecentScan("Scan_$index", name, Instant.EPOCH, 1, 200, pages[index])
+            RecentScan("Scan_$index", name, Instant.EPOCH, 1, 200, pages[index],
+                imageNames = listOf("$commonPrefix$index.jpg"))
         }
         val screen = mutableStateOf<ScreenState>(ScreenState.Recent(scans))
         val shared = mutableListOf<String>()
@@ -47,7 +49,7 @@ class ScanLibraryDeviceTest {
             )
         }
         compose.onNodeWithContentDescription(context.getString(R.string.search_scans)).performClick()
-        compose.onNodeWithText(context.getString(R.string.search_scans)).performTextInput("voi")
+        compose.onNodeWithText(context.getString(R.string.search_scans)).performTextInput("${commonPrefix}1.jpg")
         compose.onNodeWithText("Notes").assertDoesNotExist()
         compose.onNodeWithContentDescription(context.getString(R.string.share_named_scan, "Invoice")).performClick()
         compose.runOnIdle {

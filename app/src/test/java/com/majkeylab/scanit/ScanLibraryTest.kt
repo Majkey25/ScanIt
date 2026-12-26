@@ -23,6 +23,13 @@ class ScanLibraryTest {
         assertEquals(scans, scans.reversed().visibleScans("", ScanOrder.Largest))
     }
 
+    @Test fun resultAndHistoryUseTheSameSavedNameWithStableFallbacks() {
+        val images = listOf(1 to "Notes_01.jpg", 2 to "Notes_02.png")
+        assertEquals("Invoice.pdf", scanDisplayName("Scan_1", "Invoice.pdf", images))
+        assertEquals("Notes", scanDisplayName("Scan_1", null, images))
+        assertEquals("Scan_1", scanDisplayName("Scan_1", " ", images + (3 to "Other_03.png")))
+    }
+
     @Test fun onlyListsCanRequestANewPdfInRelease() {
         val lists = "com.majkeylab.sheetset"
         assertTrue(acceptsScanRequest(SCAN_PDF_ACTION, lists, false))

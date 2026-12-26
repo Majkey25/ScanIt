@@ -29,7 +29,7 @@ import kotlin.coroutines.resume
 private const val NOTICE_INTERVAL_MS = 24 * 60 * 60 * 1000L
 private val launchCheck = Mutex()
 
-internal fun ComponentActivity.checkPlayAgeSignalsOnLaunch() {
+internal fun ComponentActivity.checkPlayAgeSignalsOnLaunch(onReady: (() -> Unit)? = null) {
     lifecycleScope.launch {
         lifecycle.withResumed { }
         launchCheck.withLock {
@@ -49,13 +49,14 @@ internal fun ComponentActivity.checkPlayAgeSignalsOnLaunch() {
                     val now = System.currentTimeMillis()
                     val lastNotice = preferences.getLong("notice_shown_at", 0)
                     if (canRequestAgeSignal() && now - lastNotice !in 0 until NOTICE_INTERVAL_MS) {
-                        showPlayAgeVerification()
                         preferences.edit().putLong("notice_shown_at", now).apply()
+                        showPlayAgeVerification()
                     }
                 }
                 AgeSignalCheck.Unavailable -> Unit
             }
         }
+        if (onReady != null) lifecycle.withResumed { if (!isFinishing) onReady() }
     }
 }
 
@@ -108,8 +109,8 @@ private suspend fun <T> readPlay(request: () -> Task<T>?): T? {
     return null
 }
 
-private fun ComponentActivity.showPlayAgeVerification() {
-    AlertDialog.Builder(this)
+private suspend fun ComponentActivity.showPlayAgeVerification() = suspendCancellableCoroutine<Unit> { continuation ->
+    val dialog = AlertDialog.Builder(this)
         .setMessage(R.string.play_age_verify)
         .setNegativeButton(android.R.string.cancel, null)
         .setPositiveButton(R.string.play_age_open_store) { _, _ ->
@@ -121,5 +122,7 @@ private fun ComponentActivity.showPlayAgeVerification() {
                 Toast.makeText(this, R.string.play_age_store_unavailable, Toast.LENGTH_LONG).show()
             }
         }
+        .setOnDismissListener { continuation.resume(Unit) }
         .show()
+    continuation.invokeOnCancellation { dialog.dismiss() }
 }
