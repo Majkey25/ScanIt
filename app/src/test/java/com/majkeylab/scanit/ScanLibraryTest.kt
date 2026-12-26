@@ -30,6 +30,18 @@ class ScanLibraryTest {
         assertEquals("Scan_1", scanDisplayName("Scan_1", " ", images + (3 to "Other_03.png")))
     }
 
+    @Test fun replacementRetryKeepsTheOldNameForSavingButHidesItFromTheTitle() {
+        val scan = SavedScan(
+            cached = CachedScan("Scan_1", listOf(File("1.jpg")), File("1.pdf")),
+            savedImages = emptyList(),
+            savedPdf = null,
+            savedPdfDisplayName = "Deleted.pdf",
+            savedPdfDeleted = true,
+        )
+        assertEquals("Scan_1", scan.resultTitle)
+        assertEquals("Deleted.pdf", scan.savedPdfDisplayName)
+    }
+
     @Test fun onlyListsCanRequestANewPdfInRelease() {
         val lists = "com.majkeylab.sheetset"
         assertTrue(acceptsScanRequest(SCAN_PDF_ACTION, lists, false))

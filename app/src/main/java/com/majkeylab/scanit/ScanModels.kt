@@ -767,6 +767,13 @@ internal data class SavedScan(
     val savedImagesDeleteVerified: Boolean = false,
     val unknownOutputCreateAcknowledgement: UnknownOutputCreateAcknowledgement? = null,
 ) {
+    val resultTitle: String
+        get() = scanDisplayName(
+            cached.baseName,
+            savedPdfDisplayName.takeIf { savedPdf != null && !savedPdfDeleted },
+            if (savedImagesDeleted) emptyList() else savedImages.map { it.page to it.displayName },
+        )
+
     val galleryPages: List<Uri>
         get() = savedImages.map(SavedImageOutput::uri)
 

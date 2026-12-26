@@ -647,11 +647,7 @@ private fun ResultScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             CompactTopBar(
-                title = remember(scan.cached.baseName, scan.savedPdfDisplayName, scan.savedImages) {
-                    scanDisplayName(
-                        scan.cached.baseName, scan.savedPdfDisplayName, scan.savedImages.map { it.page to it.displayName },
-                    )
-                },
+                title = remember(scan) { scan.resultTitle },
                 onRecent = onRecent,
                 onSettings = onSettings,
                 actionsEnabled = actionsEnabled,
