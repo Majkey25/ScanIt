@@ -1,0 +1,201 @@
+namespace scan
+
+// Keep the wire codes in sync with BloodPixels.kt, independent of enum ordinals.
+priv const NATURAL: u32 = 0
+priv const COLOR: u32 = 1
+priv const LIGHT_TEXT: u32 = 2
+priv const GRAYSCALE: u32 = 3
+priv const BLACK_WHITE: u32 = 4
+priv const WHITEBOARD: u32 = 5
+priv const BRIGHTEST: u32 = 6
+priv const HISTOGRAM: u32 = 7
+
+priv fn luma(pixel: u32) -> u32 {
+    let r = (pixel >> 16) & 255
+    let g = (pixel >> 8) & 255
+    (299 * r + 587 * g + 114 * (pixel & 255) + 500) / 1000
+}
+
+priv fn skin(pixel: u32) -> bool {
+    if pixel >> 24 < 128 { return false }
+    let r = (pixel >> 16) & 255
+    let g = (pixel >> 8) & 255
+    let b = pixel & 255
+    if r <= 40 || g <= 20 || b <= 10 || r <= g || r <= b || r - std.num.min(g, b) <= 15 {
+        return false
+    }
+    let cb = (32768 + 128 * b - 43 * r - 85 * g) >> 8
+    let cr = (32768 + 128 * r - 107 * g - 21 * b) >> 8
+    cb >= 77 && cb <= 127 && cr >= 133 && cr <= 173
+}
+
+priv fn channel(pixel: u32, shift: u32, source: u32, target: u32) -> u32 {
+    std.num.min(255, (((pixel >> shift) & 255) * target + source / 2) / source)
+}
+
+priv fn scale(pixel: u32, source: u32, target: u32) -> u32 {
+    if source == target { return pixel }
+    let alpha = pixel & 0xFF000000
+    if source == 0 { return alpha }
+    alpha | (channel(pixel, 16, source, target) << 16) |
+        (channel(pixel, 8, source, target) << 8) | channel(pixel, 0, source, target)
+}
+
+priv fn blend(source: u32, target: u32, shift: u32, intensity: u32) -> u32 {
+    let start = ((source >> shift) & 255).to_i32()
+    let end = ((target >> shift) & 255).to_i32()
+    (start + (end - start) * intensity.to_i32() / 100).to_u32()
+}
+
+priv fn render(pixel: u32, value: u32, mode: u32, intensity: u32, threshold: u32) -> u32 {
+    let alpha = pixel & 0xFF000000
+    let gray = if mode >= BLACK_WHITE {
+        if value <= threshold { 0 } else { 255 }
+    } else if mode == LIGHT_TEXT {
+        value + (255 - value) / 2
+    } else {
+        value
+    }
+    if mode >= LIGHT_TEXT && intensity == 100 { return alpha | (gray * 0x010101) }
+    let scaled = scale(pixel, luma(pixel), value)
+    if intensity == 0 { return scaled }
+    let target = if mode == NATURAL || mode == COLOR {
+        let delta = value.to_i32() - 128
+        let gain = if mode == NATURAL { delta * 5 / 4 } else { delta * 2 }
+        scale(scaled, value, std.num.clamp(128 + gain, 0, 255).to_u32())
+    } else {
+        alpha | (gray * 0x010101)
+    }
+    if intensity == 100 { return target }
+    alpha | (blend(scaled, target, 16, intensity) << 16) |
+        (blend(scaled, target, 8, intensity) << 8) | blend(scaled, target, 0, intensity)
+}
+
+// Whiteboard bands include an extra row at each end. Only existing neighbours are sampled.
+priv fn prepare(pixels: [u32], values: [u32], width: u64, height: u64,
+                first: u64, rows: u64, threshold: u32, intensity: u32, mut result: [u32]) {
+    let margin = std.num.max(2, std.num.min(width, height) / 8)
+    for row in 0..rows {
+        let y = first + row
+        let base = (row + 1) * width
+        let above = if y > 0 { base - width } else { base }
+        let below = if y + 1 < height { base + width } else { base }
+        for x in 0..width {
+            let i = base + x
+            let left = if x > 0 { x - 1 } else { x }
+            let right = if x + 1 < width { x + 1 } else { x }
+            let v = 5 * values[i].to_i32() - values[base + left].to_i32() -
+                values[base + right].to_i32() - values[above + x].to_i32() - values[below + x].to_i32()
+            let tone = std.num.clamp(v, 0, 255).to_u32()
+            if (x < margin || x + margin >= width || y < margin || y + margin >= height) && skin(pixels[i]) {
+                let samples: u32 = 0
+                let matches: u32 = 0
+                let offset = above
+                while offset <= below {
+                    for column in left..=right {
+                        samples += 1
+                        if skin(pixels[offset + column]) { matches += 1 }
+                    }
+                    offset += width
+                }
+                if matches * 3 >= samples * 2 { tone = 255 }
+            }
+            result[i] = if intensity == 100 {
+                (pixels[i] & 0xFF000000) | (if tone <= threshold { 0 } else { 0xFFFFFF })
+            } else {
+                render(pixels[i], tone, WHITEBOARD, intensity, threshold)
+            }
+        }
+    }
+}
+
+priv fn measure(pixels: [u32], width: u64, height: u64, first: u64, rows: u64,
+                tile_column: [u32], mut result: [u32]) -> i32 {
+    let cols = std.num.min(8, width)
+    let tiles = std.num.min(8, height)
+    if tile_column.len() != width || result.len() != tiles * cols { return 0 }
+    for value in mut result { value = 0 }
+    for row in 0..rows {
+        let base = (first + row) * tiles / height * cols
+        for x in 0..width {
+            let tile = base + tile_column[x].to_u64()
+            result[tile] = std.num.max(result[tile], luma(pixels[row * width + x]))
+        }
+    }
+    1
+}
+
+// All buffers belong to the calling worker. The original band is always read-only,
+// so the caller can retry an unsuccessful operation without filtering twice.
+@export("scan_band")
+pub fn scan_band(pixels: [u32], mut result: [u32], mut values: [u32],
+                 columns: [u32], corrections: [u8], w: u32, h: u32, y: u32, n: u32,
+                 mode: u32, intensity: u32, threshold: u32) -> i32 {
+    let width = w.to_u64()
+    let height = h.to_u64()
+    let first = y.to_u64()
+    let rows = n.to_u64()
+    if width == 0 || width > 6000 || height > 6000 || first + rows > height ||
+        rows == 0 || rows > 64 || mode > HISTOGRAM || intensity > 100 || threshold > 255 {
+        return 0
+    }
+    let cleanup = mode == WHITEBOARD && intensity > 0
+    let length = width * (if cleanup { rows + 2 } else { rows })
+    if pixels.len() < length { return 0 }
+    if mode == BRIGHTEST { return measure(pixels, width, height, first, rows, columns, mut result) }
+    let tiles = std.num.min(8, height)
+    let shadows = columns.len() != 0
+    if shadows && (columns.len() != tiles * width || corrections.len() != 65536) { return 0 }
+    if mode == HISTOGRAM {
+        if result.len() != 256 { return 0 }
+        for value in mut result { value = 0 }
+    } else if result.len() < length || (cleanup && values.len() < length) {
+        return 0
+    }
+    let start = if cleanup && first > 0 { first - 1 } else { first }
+    let end = if cleanup && first + rows < height { first + rows + 1 } else { first + rows }
+    let gray = mode >= LIGHT_TEXT && mode <= BLACK_WHITE && intensity == 100
+    let tones: [u32; 256] = [0; 256]
+    if gray {
+        for i in 0..256 { tones[i] = render(0, i.to_u32(), mode, 100, threshold) }
+    }
+    for row in start..end {
+        let offset = (if cleanup { row + 1 - first } else { row - first }) * width
+        let top = row * tiles / height
+        let stop = std.num.min(top + 1, tiles - 1)
+        let boundary = top * height / tiles
+        let span = ((top + 1) * height / tiles - boundary).to_u32()
+        let below = (row - boundary).to_u32()
+        let above = span - below
+        for x in 0..width {
+            let i = offset + x
+            let value = luma(pixels[i])
+            if shadows {
+                let paper = (columns[top * width + x] * above + columns[stop * width + x] * below + span / 2) / span
+                value = corrections[((paper << 8) | value).to_u64()].to_u32()
+            }
+            if mode == HISTOGRAM {
+                result[value.to_u64()] += 1
+            } else if cleanup {
+                values[i] = value
+            } else if gray {
+                result[i] = (pixels[i] & 0xFF000000) | tones[value.to_u64()]
+            } else {
+                result[i] = render(pixels[i], value, mode, intensity, threshold)
+            }
+        }
+    }
+    if cleanup { prepare(pixels, values, width, height, first, rows, threshold, intensity, mut result) }
+    1
+}
+
+test "gray and whiteboard preserve the input alpha" {
+    assert render(0x43000000, 70, GRAYSCALE, 100, 127) == 0x43464646
+    assert render(0xACFFFFFF, 127, WHITEBOARD, 100, 127) == 0xAC000000
+    assert render(0xAC000000, 128, WHITEBOARD, 100, 127) == 0xACFFFFFF
+}
+
+test "transparent skin tones are not whitened" {
+    assert skin(0xFFD59E79)
+    assert !skin(0x7FD59E79)
+}

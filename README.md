@@ -429,7 +429,16 @@ Also see the [security policy](SECURITY.md) and [third-party notices](THIRD_PART
 
 ## Build
 
-JDK 17 and Android SDK 37 are required.
+Use JDK 17, Android SDK 37, NDK 28.2.13676358, Python 3 and
+[Blood 0.0.23](https://github.com/anomalyco/blood/releases/tag/v0.0.23).
+Put `blood` and Python on PATH. Gradle builds the ARM64 pixel filters from
+[`blood/`](blood/) and links the JNI adapter with the NDK. Other architectures
+use the Kotlin filters. Both implementations process up to 64 rows per band.
+
+Run `blood check`, `blood lint` and `blood test` in `blood/`. On an ARM64 Android
+device, `BloodPixelsDeviceTest` verifies native execution, compares each mode
+with the reference filters and logs timings for the same synthetic page.
+See [web verification](web/README.md#verification) for the browser filters.
 
 ```powershell
 .\gradlew.bat :app:testInternalDebugUnitTest :app:lintInternalDebug :app:assembleInternalDebug

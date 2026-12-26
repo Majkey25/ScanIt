@@ -32,10 +32,20 @@ jobs:
           java-version: "17"
           problem-matcher: true
 
+      - name: Install Blood and the Android NDK
+        run: bash tools/setup-blood.sh
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-provider: basic
+
+      - name: Test Android and web pixel properties
+        run: |
+          (cd blood && blood test --engine vm)
+          (cd web/blood && blood test --engine vm)
+
+      - name: Test WebAssembly and JavaScript filters
+        run: node --test web/*.test.mjs
 
       - name: Run quality gate
         shell: pwsh

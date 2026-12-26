@@ -1,5 +1,10 @@
 # Changelog
 
+## [3.4.0] - 2026-12-26
+
+* Process shadows, page contrast and Smart cleanup in Blood on ARM64 Android devices. Other devices keep using the Kotlin filters.
+* Run Clean paper and B&W in WebAssembly in the browser, with a JavaScript fallback. Images stay on the device.
+
 ## [3.3.1] - 2026-12-26
 
 * Protect cached scans when saving recognized text. If a location is unsuitable, the extracted text stays available so you can choose another location.
