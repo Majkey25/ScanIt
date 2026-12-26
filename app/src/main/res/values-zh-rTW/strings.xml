@@ -339,7 +339,7 @@
     <string name="close">關閉</string>
     <string name="rename_file">重新命名檔案</string>
     <string name="save_file_name">儲存檔案名稱</string>
-    <string name="invalid_file_name">請使用不含 / \ : * ? &quot; &lt; &gt; 或 | 的名稱，且不要以句點結尾。</string>
+    <string name="invalid_file_name">請使用不含 / \\ : * ? \" &lt; &gt; 或 | 的名稱，且不要以句點結尾。</string>
     <string name="safe_share">安全分享</string>
     <string name="redact_document">遮蔽文件</string>
     <string name="redact_document_scope_title">遮蔽文件</string>

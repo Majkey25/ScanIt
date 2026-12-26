@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_scans">依名稱搜尋</string>
+    <string name="close_search">關閉搜尋</string>
+    <string name="sort_scans">排序掃描檔</string>
+    <string name="scans_newest">最新優先</string>
+    <string name="scans_by_name">名稱 (A–Z)</string>
+    <string name="scans_largest">最大的 PDF 優先</string>
+    <string name="no_matching_scans">沒有符合此名稱的掃描檔。</string>
+    <string name="export_pdf">已匯出為 PDF</string>
+    <string name="export_images">已匯出為圖片</string>
+    <string name="export_both">已匯出 PDF 與圖片</string>
+    <string name="share_named_scan">分享 %1$s 的 PDF</string>
+</resources>
