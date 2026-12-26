@@ -4621,6 +4621,7 @@ private fun appLanguageLabel(language: AppLanguage): String =
             AppLanguage.German -> R.string.language_german
             AppLanguage.Spanish -> R.string.language_spanish
             AppLanguage.SimplifiedChinese -> R.string.language_simplified_chinese
+            AppLanguage.TraditionalChinese -> R.string.language_traditional_chinese
         },
     )
 
@@ -4644,6 +4645,7 @@ private fun readAloudLanguageLabel(language: ReadAloudLanguage): String =
             ReadAloudLanguage.German -> R.string.language_german
             ReadAloudLanguage.Spanish -> R.string.language_spanish
             ReadAloudLanguage.SimplifiedChinese -> R.string.language_simplified_chinese
+            ReadAloudLanguage.TraditionalChinese -> R.string.language_traditional_chinese
         },
     )
 

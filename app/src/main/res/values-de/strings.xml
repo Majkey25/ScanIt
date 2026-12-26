@@ -175,6 +175,7 @@
     <string name="language_german">Deutsch</string>
     <string name="language_spanish">Español</string>
     <string name="language_simplified_chinese">简体中文</string>
+    <string name="language_traditional_chinese">繁體中文</string>
     <string name="language_auto">Automatisch</string>
     <string name="general_settings">Allgemein</string>
     <string name="advanced_settings">Erweiterte Einstellungen</string>
