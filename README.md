@@ -321,17 +321,15 @@ the previously viewed Result; completed scans remain available from Recent.
 or read the [full changelog](CHANGELOG.md).
 
 <p align="center">
-  <img src="docs/play-store/assets/en-US/phone/01-capture.png" width="23%" alt="ScanGlint automatic document capture with edge detection.">
-  <img src="docs/play-store/assets/en-US/phone/02-review.png" width="23%" alt="Google scan review with crop, enhancement, filters, rotation, and page controls.">
-  <img src="docs/play-store/assets/en-US/phone/03-result.png" width="23%" alt="ScanGlint result with rescan, signature, document actions, sharing, printing, and file details.">
-  <img src="docs/play-store/assets/en-US/phone/04-file-details.png" width="23%" alt="Expanded PDF and image details with inline renaming, size, format, and location controls.">
+  <img src="docs/play-store/assets/en-US/phone/03-result.png" width="31%" alt="ScanGlint result with rescan, signature, document actions, sharing, printing, and file details.">
+  <img src="docs/play-store/assets/en-US/phone/04-file-details.png" width="31%" alt="Expanded PDF and image details with inline renaming, size, format, and location controls.">
+  <img src="docs/play-store/assets/en-US/phone/05-recent.png" width="31%" alt="Recent scans dashboard with previews and direct opening.">
 </p>
 
 <p align="center">
-  <img src="docs/play-store/assets/en-US/phone/05-recent.png" width="23%" alt="Recent scans dashboard with previews and direct opening.">
-  <img src="docs/play-store/assets/en-US/phone/06-sign-stamp.png" width="23%" alt="Signature and stamp editor with direct drag, pinch, and rotation controls.">
-  <img src="docs/play-store/assets/en-US/phone/07-actions.png" width="23%" alt="On-device text extraction and QR or barcode document actions.">
-  <img src="docs/play-store/assets/en-US/phone/08-pdf-size.png" width="23%" alt="Measured PDF size choices from 200 KB through custom targets.">
+  <img src="docs/play-store/assets/en-US/phone/06-sign-stamp.png" width="31%" alt="Signature and stamp editor with direct drag, pinch, and rotation controls.">
+  <img src="docs/play-store/assets/en-US/phone/07-actions.png" width="31%" alt="On-device text extraction and QR or barcode document actions.">
+  <img src="docs/play-store/assets/en-US/phone/08-pdf-size.png" width="31%" alt="Measured PDF size choices from 200 KB through custom targets.">
 </p>
 
 [See all English and Czech screenshots](docs/play-store/assets/).
