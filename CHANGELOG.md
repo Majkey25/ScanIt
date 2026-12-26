@@ -1,5 +1,9 @@
 # Changelog
 
+## [3.4.2] - 2026-12-26
+
+* SeliaScan is now ScanGlint. Your drafts, export history and settings stay in place. You can still scan straight into the sheet music library.
+
 ## [3.4.1] - 2026-12-26
 
 * On Android 10 through 12L, automatic text recognition and page headings now follow the app language. Manual recognition choices still take priority.
