@@ -44,6 +44,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -589,12 +592,18 @@ private fun ResultScreen(
     var showSafeShareScope by rememberSaveable(scan.cached.entryId) { mutableStateOf(false) }
     var showManualRedactionScope by rememberSaveable(scan.cached.entryId) { mutableStateOf(false) }
     var showCleanWhiteboardScope by rememberSaveable(scan.cached.entryId) { mutableStateOf(false) }
+    var showPages by rememberSaveable(scan.cached.entryId, scan.cached.baseName) { mutableStateOf(false) }
     val cachedImageDimensions by
         produceState<List<Pair<Int, Int>>?>(
             initialValue = null,
             key1 = scan.cached.entryId,
             key2 = scan.cached.pages,
+            key3 = fileDetailsExpanded,
         ) {
+            if (!fileDetailsExpanded) {
+                value = null
+                return@produceState
+            }
             value =
                 try {
                     onLoadResultImageDimensions(scan.cached.pages)
@@ -638,7 +647,7 @@ private fun ResultScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             CompactTopBar(
-                title = "",
+                title = remember(scan) { scan.resultTitle },
                 onRecent = onRecent,
                 onSettings = onSettings,
                 actionsEnabled = actionsEnabled,
@@ -672,12 +681,17 @@ private fun ResultScreen(
                 }
             }
             item {
-                PageStatusRow(
-                    pagePosition = pagePosition,
-                    busyMessage =
-                        stringResource(R.string.saving_document)
-                            .takeIf { result.outputSaveInProgress },
-                )
+                if (pageCount > 1 && !result.outputSaveInProgress) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        TextButton(onClick = { showPages = true }, enabled = actionsEnabled) {
+                            ActionButtonContent(R.drawable.ic_page_grid, R.string.all_pages)
+                            Text("  ·  $pagePosition")
+                        }
+                    }
+                } else {
+                    PageStatusRow(pagePosition, stringResource(R.string.saving_document)
+                        .takeIf { result.outputSaveInProgress })
+                }
             }
             item {
                 if (stackSecondaryActions) {
@@ -875,6 +889,19 @@ private fun ResultScreen(
                 showUnknownOutputDialog = false
                 confirmedUnknownOutputAcknowledgement(scan, confirmed = true)
                     ?.let(onAcknowledgeUnknownOutput)
+            },
+        )
+    }
+    if (showPages && pageCount > 1) {
+        PageOverview(
+            pages = scan.cached.pages,
+            selected = selectedPageIndex,
+            enabled = actionsEnabled,
+            load = onLoadThumbnail,
+            onClose = { showPages = false },
+            onSelect = { index ->
+                showPages = false
+                onSelectPage(index)
             },
         )
     }
@@ -2047,6 +2074,35 @@ private fun copySensitiveDocumentActionResult(
 }
 
 @Composable
+private fun PageOverview(
+    pages: List<File>,
+    selected: Int,
+    enabled: Boolean,
+    load: suspend (File) -> Bitmap?,
+    onClose: () -> Unit,
+    onSelect: (Int) -> Unit,
+) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
+                CompactTopBar(title = stringResource(R.string.all_pages), onBack = onClose)
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(98.dp),
+                    state = rememberLazyGridState(initialFirstVisibleItemIndex = selected),
+                    contentPadding = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(pages.size, key = { pages[it].path }) { index ->
+                        PageTile(pages[index], index, pages.size, index == selected, enabled, onSelect, load)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ResultPageStrip(
     pages: List<File>,
     selectedPageIndex: Int,
@@ -2062,43 +2118,55 @@ private fun ResultPageStrip(
             items = pages,
             key = { _, page -> page.path },
         ) { index, page ->
-            val isSelected = index == selectedPageIndex
-            val pageDescription = stringResource(R.string.page_position, index + 1, pages.size)
-            Surface(
-                onClick = { onSelectPage(index) },
-                enabled = enabled,
-                shape = MaterialTheme.shapes.small,
+            PageTile(page, index, pages.size, index == selectedPageIndex, enabled, onSelectPage, onLoadThumbnail)
+        }
+    }
+}
+
+@Composable
+private fun PageTile(
+    page: File,
+    index: Int,
+    count: Int,
+    isSelected: Boolean,
+    enabled: Boolean,
+    onSelectPage: (Int) -> Unit,
+    onLoadThumbnail: suspend (File) -> Bitmap?,
+) {
+    val pageDescription = stringResource(R.string.page_position, index + 1, count)
+    Surface(
+        onClick = { onSelectPage(index) },
+        enabled = enabled,
+        shape = MaterialTheme.shapes.small,
+        color =
+            if (isSelected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
+        border =
+            BorderStroke(
+                width = if (isSelected) 2.dp else 1.dp,
                 color =
                     if (isSelected) {
-                        MaterialTheme.colorScheme.primaryContainer
+                        MaterialTheme.colorScheme.primary
                     } else {
-                        MaterialTheme.colorScheme.surface
+                        MaterialTheme.colorScheme.outline
                     },
-                border =
-                    BorderStroke(
-                        width = if (isSelected) 2.dp else 1.dp,
-                        color =
-                            if (isSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.outline
-                            },
-                    ),
-                modifier =
-                    Modifier.semantics(mergeDescendants = true) {
-                        contentDescription = pageDescription
-                        selected = isSelected
-                    },
-            ) {
-                Column(
-                    modifier = Modifier.padding(4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    ResultPageThumbnail(page, onLoadThumbnail)
-                    Text((index + 1).toString(), style = MaterialTheme.typography.labelMedium)
-                }
-            }
+            ),
+        modifier =
+            Modifier.semantics(mergeDescendants = true) {
+                contentDescription = pageDescription
+                selected = isSelected
+            },
+    ) {
+        Column(
+            modifier = Modifier.padding(4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            ResultPageThumbnail(page, onLoadThumbnail)
+            Text((index + 1).toString(), style = MaterialTheme.typography.labelMedium)
         }
     }
 }
@@ -3281,11 +3349,14 @@ private fun RecentScreen(
     onOpenFiles: (DocumentImportAction) -> Unit,
     onSettings: () -> Unit,
 ) {
+    var query by remember { mutableStateOf("") }
+    var order by rememberSaveable { mutableStateOf(ScanOrder.Newest) }
+    val visible = remember(state.scans, query, order) { state.scans.visibleScans(query, order) }
+    BackHandler(enabled = query.isNotEmpty() && !state.deletionInProgress) { query = "" }
     MainScaffold(
         onRecent = null,
         onSettings = onSettings,
-        titleRes = R.string.recent_scans,
-        onScan = onNewScan,
+        titleRes = R.string.app_name,
         actionsEnabled = !state.deletionInProgress,
     ) { modifier ->
         LazyColumn(
@@ -3316,11 +3387,28 @@ private fun RecentScreen(
                     }
                 }
             }
-            documentTools(enabled = !state.deletionInProgress, onOpenFiles = onOpenFiles)
-            if (state.scans.isEmpty()) {
-                item { Text(stringResource(R.string.recent_scans_empty)) }
+            item("tools") {
+                DocumentTools(!state.deletionInProgress, onOpenFiles, onNewScan)
+            }
+            item("library") {
+                RecentControls(
+                    hasScans = state.scans.isNotEmpty() || query.isNotEmpty(),
+                    enabled = !state.deletionInProgress,
+                    query = query,
+                    onQuery = { query = it },
+                    order = order,
+                    onOrder = { order = it },
+                )
+            }
+            if (visible.isEmpty()) {
+                item {
+                    Text(
+                        stringResource(if (query.isBlank()) R.string.recent_scans_empty else R.string.no_matching_scans),
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
             } else {
-                items(state.scans, key = RecentScan::cacheId) { scan ->
+                items(visible, key = { "scan:" + it.cacheId }) { scan ->
                     RecentScanRow(
                         scan = scan,
                         onOpen = onOpen,
@@ -3333,15 +3421,6 @@ private fun RecentScreen(
                 }
             }
             item {
-                Button(
-                    onClick = onNewScan,
-                    enabled = !state.deletionInProgress,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                ) {
-                    ActionButtonContent(R.drawable.ic_camera, R.string.new_scan)
-                }
-            }
-            item {
                 Text(
                     stringResource(R.string.recent_scans_temporary),
                     style = MaterialTheme.typography.bodySmall,
@@ -3349,6 +3428,77 @@ private fun RecentScreen(
                 )
             }
             item { Spacer(Modifier.height(4.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun RecentControls(
+    hasScans: Boolean,
+    enabled: Boolean,
+    query: String,
+    onQuery: (String) -> Unit,
+    order: ScanOrder,
+    onOrder: (ScanOrder) -> Unit,
+) {
+    var sorting by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    fun closeSearch() {
+        searching = false
+        onQuery("")
+    }
+    BackHandler(enabled = searching && enabled) { closeSearch() }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (searching || query.isNotEmpty()) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { onQuery(it.take(MAX_PROVIDER_DISPLAY_NAME_LENGTH)) },
+                enabled = enabled,
+                singleLine = true,
+                label = { Text(stringResource(R.string.search_scans)) },
+                modifier = Modifier.weight(1f).focusRequester(focus),
+                trailingIcon = {
+                    IconButton(onClick = { closeSearch() }, enabled = enabled) {
+                        Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close_search))
+                    }
+                },
+            )
+            LaunchedEffect(Unit) { focus.requestFocus() }
+        } else {
+            Text(
+                stringResource(R.string.recent_scans),
+                modifier = Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleLarge,
+            )
+            if (hasScans) {
+                IconButton(onClick = { searching = true }, enabled = enabled) {
+                    Icon(painterResource(R.drawable.ic_search_scans), stringResource(R.string.search_scans))
+                }
+            }
+        }
+        if (hasScans) {
+            Box {
+                IconButton(onClick = { sorting = true }, enabled = enabled) {
+                    Icon(painterResource(R.drawable.ic_sort_scans), stringResource(R.string.sort_scans))
+                }
+                DropdownMenu(expanded = sorting, onDismissRequest = { sorting = false }) {
+                    ScanOrder.entries.forEach { option ->
+                        val label = when (option) {
+                            ScanOrder.Newest -> R.string.scans_newest
+                            ScanOrder.Name -> R.string.scans_by_name
+                            ScanOrder.Largest -> R.string.scans_largest
+                        }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(label)) },
+                            modifier = Modifier.semantics { selected = option == order },
+                            leadingIcon = { if (option == order) Icon(painterResource(R.drawable.ic_check), null) },
+                            enabled = enabled,
+                            onClick = { onOrder(option); sorting = false },
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -3369,8 +3519,8 @@ private fun RecentScanRow(
     onLoadThumbnail: suspend (File) -> Bitmap?,
     deletionInProgress: Boolean,
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
-    var showDeleteDialog by remember { mutableStateOf(false) }
+    var menuExpanded by remember(scan.entryId) { mutableStateOf(false) }
+    var showDeleteDialog by remember(scan.entryId) { mutableStateOf(false) }
     val deleteTargets =
         recentDeleteTargets(
             metadataValid = scan.entryId != null,
@@ -3399,18 +3549,32 @@ private fun RecentScanRow(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RecentThumbnail(scan.firstPage, onLoadThumbnail)
+            androidx.compose.runtime.key(scan.entryId) {
+                RecentThumbnail(scan.firstPage, onLoadThumbnail)
+            }
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(scan.displayName, style = MaterialTheme.typography.titleMedium)
+                Text(scan.displayName, style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(formattedDate, style = MaterialTheme.typography.bodySmall)
                 Text(
                     "${pluralStringResource(R.plurals.page_count, scan.pageCount, scan.pageCount)} · " +
                         Formatter.formatShortFileSize(context, scan.pdfBytes),
                     style = MaterialTheme.typography.bodySmall,
                 )
+                val status = when {
+                    scan.hasSavedPdf && scan.savedImageCount > 0 -> R.string.export_both
+                    scan.hasSavedPdf -> R.string.export_pdf
+                    scan.savedImageCount > 0 -> R.string.export_images
+                    else -> R.string.file_temporary
+                }
+                Text(stringResource(status), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary)
+            }
+            IconButton(onClick = { onSharePdf(scan.cacheId) }, enabled = !deletionInProgress) {
+                Icon(painterResource(R.drawable.ic_share), stringResource(R.string.share_named_scan, scan.displayName))
             }
             Box {
                 IconButton(

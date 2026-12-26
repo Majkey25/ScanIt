@@ -26,12 +26,19 @@
 
   <main id="main" class="policy" tabindex="-1">
     <h1>Privacy Policy</h1>
-    <p class="updated">Last updated: 2026-12-23</p>
+    <p class="updated">Last updated: 2026-12-26</p>
     <p>From version 2.0.0, both current editions are ad-free with all tools unlocked. Neither includes advertising, advertising consent or Billing SDKs. Older Google Play versions are described in the legacy section below. Updating does not automatically cancel an existing subscription.</p>
 
-    <p>This policy describes the public SeliaScan Android app and this SeliaScan website. Contact the maintainer at <a href="mailto:majkeylab@gmail.com">majkeylab@gmail.com</a> with privacy questions. Do not email private documents or credentials.</p>
+    <p>This policy describes the public SeliaScan Android app, web scanner and website. Contact the maintainer at <a href="mailto:majkeylab@gmail.com">majkeylab@gmail.com</a> with privacy questions. Do not email private documents or credentials.</p>
     <p>Matěj Teplý, publishing as Majkey, maintains SeliaScan and is responsible for support correspondence received at that address.</p>
 
+    <h2 id="web">Web scanner privacy</h2>
+    <p>The <a href="app/">web scanner</a> uses local JavaScript to process the photos or draft you select, the document name and edits in the current tab. SeliaScan does not upload those files, names or edits. It adds no account, ads, analytics, tracking cookies or third-party scripts. GitHub Pages serves the site and logs visitor IP addresses for security. See <a href="#hosting">hosting details</a>.</p>
+    <p>Use New scan to discard the current work. Closing or reloading can also lose it. The scanner caches public app files for offline use. It does not write new scans to site storage. Other sites on majkey25.github.io share this origin and could access its storage. Use the Android app for sensitive material.</p>
+    <p>Older versions let you save scans in IndexedDB. They can include uncropped images, names, edits and dates. The scanner checks these only when you choose Find older browser scans and Check this browser. You can reopen, export and delete individual copies. Browser cleanup or eviction can remove them. <a href="cookies.html">Read about browser storage</a>.</p>
+    <p>Save drafts privately. They contain uncropped pages and edits without encryption. Share the finished PDF instead. The camera, file picker, browser, cloud folders and apps you choose can keep or sync copies under their own policies. Delete files and backups in those services separately.</p>
+
+    <h2>Android app</h2>
     <div class="notice">
       Scanning, OCR and cleanup run on-device. Selected sharing, storage, printing and speech services have their own data handling. Current editions have no accounts, ads, Billing, first-party analytics, maintainer-operated document server, or generative-AI client.
     </div>
@@ -75,7 +82,8 @@
     <p>Smart cleanup and Manual cleanup process document pixels on-device. Manual cleanup reads only a bounded area around each user-drawn loop and creates a reversible child revision; the parent remains in the bounded Recent cache. SeliaScan does not send cleanup input or output to a cloud AI service.</p>
 
     <h2>Sharing and printing</h2>
-    <p>SeliaScan sends a selected PDF or image to another app or print service only after you tap a share or print action and choose a recipient. That recipient processes the file under its own privacy terms. Review the destination before sending sensitive material.</p>
+    <p>When you start a scan in SeliaLists and confirm it in the scanner, SeliaScan returns only the new PDF to SeliaLists. Android grants temporary read access to that file. This action does not open your recent scans, add a text layer in SeliaScan or save a separate copy to shared storage. SeliaScan removes its temporary transfer copies older than one hour on the next app start or transfer. SeliaLists manages its own copy.</p>
+    <p>For other sharing, SeliaScan sends a selected PDF or image to another app or print service only after you tap a share or print action and choose a recipient. That recipient processes the file under its own privacy terms. Review the destination before sending sensitive material.</p>
 
     <h2>Read all pages</h2>
     <p>Text extraction runs locally. Playback passes the selected document text to your Android text-to-speech engine after you tap Play and confirm the disclosure. That engine or voice may process text online under its own settings and privacy terms. SeliaScan cannot guarantee offline processing by a third-party speech engine. Do not confirm playback of sensitive text unless you trust the selected engine.</p>
@@ -102,8 +110,8 @@
     <p>Where GDPR applies, you can request access, correction, deletion, restriction or portability, and object to processing where the conditions for those rights apply. Contact support for information handled by the maintainer. You can withdraw advertising consent through the app's privacy options when available. Google's and GitHub's linked notices explain their processing, international transfers and safeguards.</p>
     <p>You can complain to your local supervisory authority. In Czechia this is the <a href="https://uoou.gov.cz/">Office for Personal Data Protection</a>. No maintainer-operated profiling or automated decision system processes your documents.</p>
 
-    <h2>This website</h2>
-    <p>The SeliaScan site contains no maintainer-added analytics, JavaScript, forms, advertising, tracking pixels, web fonts, or cookies. It loads its stylesheet and QR image from the same site.</p>
+    <h2 id="hosting">This website and hosting</h2>
+    <p>The scanner uses first-party scripts. The information pages use local styles and images. SeliaScan adds no advertising, tracking pixels, analytics or cookies to this site.</p>
     <p>See the <a href="cookies.html">cookie policy</a> for hosting and the separate Android advertising controls.</p>
 
     <p>The site is hosted by GitHub Pages. GitHub states that it logs and stores visitors' IP addresses for security and may process other service data under the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub General Privacy Statement</a>. SeliaScan adds no code that exposes those hosting logs to the maintainer.</p>

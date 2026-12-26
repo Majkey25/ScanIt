@@ -41,6 +41,8 @@ SeliaScan deletes exact tracked outputs only after explicit Recent-screen
 confirmation. Selecting a sharing app never deletes the saved copy. Android backup
 and device transfer are disabled for app settings and private data.
 
+When you start a scan in SeliaLists and confirm it in the scanner, SeliaScan returns only the new PDF to SeliaLists. Android grants temporary read access to that file. This action does not open your recent scans, add a text layer in SeliaScan or save a separate copy to shared storage. SeliaScan removes its temporary transfer copies older than one hour on the next app start or transfer. SeliaLists manages its own copy.
+
 Sharing, printing, email, external links, and selected storage providers receive
 content only after a user action and apply their own privacy terms.
 Cloud-backed folders and Gallery or backup services configured by the user may
@@ -63,4 +65,8 @@ Do not send private documents or credentials.
 The maintainer is Matěj Teplý, publishing as Majkey. For support-data rights,
 retention and provider details, use the canonical policy linked above.
 
-Last updated: 2026-12-23.
+## Web scanner
+
+The [web scanner](https://majkey25.github.io/ScanIt/app/) uses local JavaScript to process images, names and edits. It does not upload them or save new scans to site storage. The offline cache contains public interface files. Earlier optional IndexedDB scans share the majkey25.github.io origin. Open or delete them through Find older browser scans. Draft downloads contain uncropped pages without encryption. Selected file providers and sharing apps can keep or sync copies. GitHub Pages logs visitor IP addresses for security. See the [web privacy policy](https://majkey25.github.io/ScanIt/privacy.html#web).
+
+Last updated: 2026-12-26.

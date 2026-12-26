@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_scans">Hledat podle názvu</string>
+    <string name="close_search">Zavřít hledání</string>
+    <string name="sort_scans">Seřadit skeny</string>
+    <string name="scans_newest">Nejnovější první</string>
+    <string name="scans_by_name">Název (A–Z)</string>
+    <string name="scans_largest">Největší PDF první</string>
+    <string name="no_matching_scans">Žádný sken s tímto názvem.</string>
+    <string name="export_pdf">Export do PDF</string>
+    <string name="export_images">Export do obrázků</string>
+    <string name="export_both">Export do PDF a obrázků</string>
+    <string name="share_named_scan">Sdílet PDF skenu %1$s</string>
+</resources>

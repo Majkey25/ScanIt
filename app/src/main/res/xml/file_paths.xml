@@ -3,4 +3,7 @@
     <cache-path
         name="scan_share"
         path="share/" />
+    <cache-path
+        name="scan_results"
+        path="scan-results/" />
 </paths>

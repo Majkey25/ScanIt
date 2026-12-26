@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_scans">按名称搜索</string>
+    <string name="close_search">关闭搜索</string>
+    <string name="sort_scans">扫描件排序</string>
+    <string name="scans_newest">最新优先</string>
+    <string name="scans_by_name">名称 (A–Z)</string>
+    <string name="scans_largest">最大 PDF 优先</string>
+    <string name="no_matching_scans">没有匹配此名称的扫描件。</string>
+    <string name="export_pdf">已导出为 PDF</string>
+    <string name="export_images">已导出为图片</string>
+    <string name="export_both">已导出 PDF 和图片</string>
+    <string name="share_named_scan">分享 %1$s 的 PDF</string>
+</resources>
