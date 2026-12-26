@@ -20,7 +20,7 @@ export function geometry(width, height, turns, crop, limit) {
 }
 export function pdfName(value) {
   const cleaned = value.replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().replace(/\.+$/, '');
-  return (cleaned || 'SeliaScan') + '.pdf';
+  return (cleaned || 'ScanGlint') + '.pdf';
 }
 export function createPdf(pages, paper = 'a4') {
   if (!['a4', 'letter', 'fit'].includes(paper)) throw new RangeError('Unknown paper size.');

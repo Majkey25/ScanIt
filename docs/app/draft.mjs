@@ -6,7 +6,7 @@ const prefix = 'SeliaScan/1\n';
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
 function check(valid) {
-  if (!valid) throw new TypeError('Invalid SeliaScan draft.');
+  if (!valid) throw new TypeError('Invalid ScanGlint draft.');
 }
 
 // Only copy recognized settings. Files and legacy records both come from outside this tab.

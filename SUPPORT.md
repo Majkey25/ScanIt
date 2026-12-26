@@ -1,10 +1,10 @@
 # Support
 
-Use this guide when ScanIt does not scan, save, or share a document as expected.
+Use this guide when ScanGlint does not scan, save, or share a document as expected.
 
 ## Before opening an issue
 
-1. Update ScanIt to the latest release available to you.
+1. Update ScanGlint to the latest release available to you.
 2. Check the [README](README.md) for the current feature list and known limitations.
 3. Search existing issues for the same device, Android version, or error message.
 4. Try the same scan again after restarting the app.
@@ -13,7 +13,7 @@ Use this guide when ScanIt does not scan, save, or share a document as expected.
 
 Open a GitHub issue and include:
 
-- the ScanIt version;
+- the ScanGlint version;
 - the Android version and device model;
 - whether the document came from the camera, the gallery, or an imported file;
 - the steps that reproduce the problem;

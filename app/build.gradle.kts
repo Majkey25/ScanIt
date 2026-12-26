@@ -9,8 +9,8 @@ plugins {
 val configuredKeystorePropertiesFile =
     providers.gradleProperty("seliaScanKeystoreProperties").orNull?.let { path ->
         File(path).also { file ->
-            require(file.isAbsolute) { "SeliaScan keystore properties path must be absolute" }
-            require(file.isFile) { "Configured SeliaScan keystore properties file is missing" }
+            require(file.isAbsolute) { "ScanGlint keystore properties path must be absolute" }
+            require(file.isFile) { "Configured ScanGlint keystore properties file is missing" }
         }
     }
 val externalKeystorePropertiesFile =
@@ -40,8 +40,8 @@ android {
         minSdk = 29
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 71
-        versionName = "3.4.1"
+        versionCode = 72
+        versionName = "3.4.2"
         buildConfigField("boolean", "ENABLE_DONATIONS", "false")
     }
 

@@ -1,4 +1,4 @@
-# SeliaScan Web
+# ScanGlint Web
 
 Open [the scanner](https://majkey25.github.io/ScanIt/app/) in Safari or a modern browser. Take a photo or choose images. Reorder, rotate, crop and filter them. Choose A4, US Letter or Fit image (144 pixels per inch). Create the PDF, then download it or use the system share sheet. Safari can add the scanner to the Home Screen.
 

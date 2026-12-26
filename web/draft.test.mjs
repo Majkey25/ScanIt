@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import { createDraft, readDraft, settings } from '../docs/app/draft.mjs';
 import { createPdf, emptyCrop } from '../docs/app/document.mjs';
 
+const draftPrefix = 'SeliaScan/1\n';
 const page = { source: new Blob([Uint8Array.of(255, 216, 10, 0, 255, 217)]),
   filter: 'mono', turns: 3, crop: { ...emptyCrop(), top: 20 } };
 
 test('portable draft preserves edits, ordered binary pages and Unicode names', async () => {
   const other = { ...page, source: new Blob(['other']), filter: 'original' };
   const draft = createDraft('Účet\n123', 'high', 'letter', [page, other]);
+  assert.equal(await draft.slice(0, draftPrefix.length).text(), draftPrefix);
   const scan = await readDraft(draft);
   assert.equal(scan.name, 'Účet\n123');
   assert.equal(scan.quality, 'high');
@@ -21,7 +23,7 @@ test('portable draft preserves edits, ordered binary pages and Unicode names', a
 });
 
 test('reject invalid drafts before decoding images', async () => {
-  const raw = header => new Blob(['SeliaScan/1\n', JSON.stringify({name:'Note', quality:'high', paper:'a4', ...header}), '\nx']);
+  const raw = header => new Blob([draftPrefix, JSON.stringify({name:'Note', quality:'high', paper:'a4', ...header}), '\nx']);
   await assert.rejects(readDraft(raw({ pages: [{ ...page, size: -1 }] })));
   await assert.rejects(readDraft(raw({ pages: [{ ...page, size: 1 }], quality: { toString: null } })));
   await assert.rejects(readDraft(new Blob(['not a draft'])));

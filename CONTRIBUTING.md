@@ -1,6 +1,6 @@
-# Contributing to SeliaScan
+# Contributing to ScanGlint
 
-SeliaScan is a local-first Android document scanner. Anyone can submit a pull
+ScanGlint is a local-first Android document scanner. Anyone can submit a pull
 request from a fork. A small bug fix, a clearer translation, a regression test
 or a documentation correction can go straight to a PR; you don't need an
 invitation. For a new feature, dependency, permission or change to a public

@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "SeliaScan"
+rootProject.name = "ScanGlint"
 include(":app")

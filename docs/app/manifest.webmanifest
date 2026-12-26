@@ -1,6 +1,6 @@
 {
-  "name": "SeliaScan Web",
-  "short_name": "SeliaScan",
+  "name": "ScanGlint Web",
+  "short_name": "ScanGlint",
   "description": "Scan photos to PDF without uploading them.",
   "id": "./",
   "start_url": "./",

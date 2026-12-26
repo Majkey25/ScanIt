@@ -231,7 +231,7 @@ function reset() {
   pages = [];
   active = undefined;
   invalidate();
-  $('filename').value = 'SeliaScan';
+  $('filename').value = 'ScanGlint';
   $('paper').value = 'a4';
   $('quality').value = 'standard';
   $('crop').open = false;
@@ -264,7 +264,7 @@ async function restore(read) {
     $('legacy').open = false;
   } catch {
     decoded.forEach(discard);
-    notice('Could not read the scan. Use a valid SeliaScan draft.', true);
+    notice('Could not read the scan. Use a valid ScanGlint draft.', true);
     if (active) notice('The draft did not open. Your scan is unchanged.', true, 'result');
   } finally { working(false); render(); }
 }
