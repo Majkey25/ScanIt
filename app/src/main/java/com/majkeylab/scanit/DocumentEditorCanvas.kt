@@ -27,6 +27,14 @@ internal class DocumentEditorCanvas(context: Context) : View(context) {
             invalidate()
         }
     var tool: AnnotationTool = AnnotationTool.Pen
+        set(value) {
+            if (field != value && activeTool == AnnotationTool.Eraser) {
+                cancelGesture()
+                ignoreRemainingContacts = true
+                invalidate()
+            }
+            field = value
+        }
     var inkColor: Int = android.graphics.Color.BLACK
     var inkWidth: Float = 0.004f
     var pageAspectRatio: Float? = null
@@ -40,6 +48,7 @@ internal class DocumentEditorCanvas(context: Context) : View(context) {
     private val points = mutableListOf<AnnotationPoint>()
     private val inkSegments = mutableListOf<List<AnnotationPoint>>()
     private var previousSample: InkSample? = null
+    private var eraserPageRect: RectF? = null
     private var gesturePointCount = 0
     private var inkLimitReached = false
     private val erased = mutableSetOf<Int>()
@@ -238,10 +247,7 @@ internal class DocumentEditorCanvas(context: Context) : View(context) {
     }
 
     private fun collectSample(x: Float, y: Float, pressure: Float) {
-        if (activeTool !in listOf(AnnotationTool.Pen, AnnotationTool.Highlighter)) {
-            point(x, y, pressure)?.let(::collectPoint)
-            return
-        }
+        if (activeTool == AnnotationTool.Navigate || activeTool == AnnotationTool.Text) return
         val rect = pageRect()
         if (rect.width() <= 0f || rect.height() <= 0f || !x.isFinite() || !y.isFinite()) {
             completeInkSegment(); previousSample = null
@@ -253,11 +259,28 @@ internal class DocumentEditorCanvas(context: Context) : View(context) {
             completeInkSegment(); previousSample = null
             return
         }
+        if (activeTool == AnnotationTool.Eraser && eraserPageRect != rect) {
+            // A viewport change moves the page under the pointer without an eraser stroke.
+            previousSample = null
+            eraserPageRect = rect
+        }
         val previous = previousSample
         previousSample = sample
-        if (previous == null) point(x, y, pressure)?.let(::collectPoint)
-        else clippedInkSegment(previous, sample)?.let { (start, end) -> collectPoint(start); collectPoint(end) }
+        if (previous == null) {
+            point(x, y, pressure)?.let { collectSegment(it, it) }
+        } else clippedInkSegment(previous, sample)?.let { (start, end) -> collectSegment(start, end) }
         if (sample.x !in 0f..1f || sample.y !in 0f..1f) completeInkSegment()
+    }
+
+    private fun collectSegment(start: AnnotationPoint, end: AnnotationPoint) {
+        if (activeTool == AnnotationTool.Eraser) {
+            val bitmap = page ?: return
+            erased += annotationsAlongSegment(annotations, start, end,
+                bitmap.width.toFloat(), bitmap.height.toFloat(), 0.02f, pageAspectRatio)
+        } else {
+            collectPoint(start)
+            if (end !== start) collectPoint(end)
+        }
     }
 
     private fun completeInkSegment() {
@@ -267,43 +290,25 @@ internal class DocumentEditorCanvas(context: Context) : View(context) {
     }
 
     private fun clippedInkSegment(from: InkSample, to: InkSample): Pair<AnnotationPoint, AnnotationPoint>? {
-        val dx = to.x.toDouble() - from.x
-        val dy = to.y.toDouble() - from.y
-        var start = 0.0
-        var end = 1.0
-        fun clip(direction: Double, distance: Double): Boolean {
-            if (direction == 0.0) return distance >= 0.0
-            val fraction = distance / direction
-            if (direction < 0.0) start = maxOf(start, fraction) else end = minOf(end, fraction)
-            return start <= end
-        }
-        if (!clip(-dx, from.x.toDouble()) || !clip(dx, 1.0 - from.x) ||
-            !clip(-dy, from.y.toDouble()) || !clip(dy, 1.0 - from.y)) return null
+        val segment = AnnotationSegment(from.x.toDouble(), from.y.toDouble(), to.x.toDouble(), to.y.toDouble())
+        val visible = segment.clippedFractions(0.0, 0.0, 1.0, 1.0) ?: return null
         fun at(fraction: Double) = AnnotationPoint(
-            (from.x + dx * fraction).toFloat().coerceIn(0f, 1f),
-            (from.y + dy * fraction).toFloat().coerceIn(0f, 1f),
+            (from.x + segment.dx * fraction).toFloat().coerceIn(0f, 1f),
+            (from.y + segment.dy * fraction).toFloat().coerceIn(0f, 1f),
             (from.pressure + (to.pressure - from.pressure) * fraction).toFloat().coerceIn(0f, 1f),
         )
-        return at(start) to at(end)
+        return at(visible.start) to at(visible.endInclusive)
     }
 
     private fun collectPoint(point: AnnotationPoint) {
-        when (activeTool) {
-            AnnotationTool.Pen, AnnotationTool.Highlighter -> {
-                val previous = points.lastOrNull()
-                if (previous != null && hypot(point.x - previous.x, point.y - previous.y) <= 0.0004f) return
-                if (annotations.size + inkSegments.size >= MAX_PAGE_ANNOTATIONS || gesturePointCount >= pointBudget) {
-                    inkLimitReached = true
-                    return
-                }
-                points += point
-                gesturePointCount++
-            }
-            AnnotationTool.Eraser -> page?.let { bitmap ->
-                erased += annotationsAtPoint(annotations, point, bitmap.width.toFloat(), bitmap.height.toFloat(), 0.02f, pageAspectRatio)
-            }
-            else -> Unit
+        val previous = points.lastOrNull()
+        if (previous != null && hypot(point.x - previous.x, point.y - previous.y) <= 0.0004f) return
+        if (annotations.size + inkSegments.size >= MAX_PAGE_ANNOTATIONS || gesturePointCount >= pointBudget) {
+            inkLimitReached = true
+            return
         }
+        points += point
+        gesturePointCount++
     }
 
     private fun finishGesture(event: MotionEvent) {
@@ -334,7 +339,7 @@ internal class DocumentEditorCanvas(context: Context) : View(context) {
 
     private fun cancelGesture() {
         points.clear(); erased.clear(); movedText = null; textOrigin = null
-        inkSegments.clear(); previousSample = null; gesturePointCount = 0; inkLimitReached = false
+        inkSegments.clear(); previousSample = null; eraserPageRect = null; gesturePointCount = 0; inkLimitReached = false
         activeId = -1; activeStylus = false; activeTool = AnnotationTool.Navigate
     }
 

@@ -65,6 +65,63 @@ class DocumentAnnotationsTest {
     }
 
     @Test
+    fun sparseEraserCrossesInkBetweenSamplesAndMissesBeyondTheRoundCap() {
+        val line = ink(listOf(AnnotationPoint(0.1f, 0.5f), AnnotationPoint(0.9f, 0.5f)), 0.02f)
+        fun sweep(x: Float): Set<Int> {
+            val down = AnnotationPoint(x / 400f, 160f / 400f)
+            val up = AnnotationPoint(x / 400f, 240f / 400f)
+            return annotationsAlongSegment(listOf(line), down, up, 400f, 400f, 0.02f)
+        }
+        assertEquals(emptySet<Int>(), sweep(373f))
+        assertEquals(setOf(0), sweep(200f))
+        assertEquals(setOf(0), sweep(371f))
+    }
+
+    @Test
+    fun clippingKeepsOnlyTheSweepInsidePageOrTextBounds() {
+        val crossing = AnnotationSegment(200.0, 0.0, 200.0, 400.0)
+        assertEquals(0.25..0.75, crossing.clippedFractions(0.0, 100.0, 400.0, 300.0))
+        val outside = AnnotationSegment(80.0, -40.0, 320.0, -40.0)
+        assertEquals(null, outside.clippedFractions(0.0, 0.0, 400.0, 400.0))
+        val nearCorner = AnnotationSegment(44.0, 212.0, 92.0, 164.0)
+        assertEquals(null, nearCorner.clippedFractions(72.0, 192.0, 220.0, 240.0))
+    }
+
+    @Test
+    fun eraserProjectsOntoTheFiniteSweepInPagePixels() {
+        val dot = listOf(ink())
+        val from = AnnotationPoint(0.53125f, 0.25f)
+        val to = AnnotationPoint(0.53125f, 0.75f)
+        assertEquals(setOf(0), annotationsAlongSegment(dot, from, to, 100f, 400f, 0.015625f))
+        assertEquals(emptySet<Int>(), annotationsAlongSegment(dot, to, from, 400f, 100f, 0.015625f))
+        assertEquals(emptySet<Int>(), annotationsAlongSegment(
+            dot, AnnotationPoint(0.5f, 0.25f), AnnotationPoint(0.5f, 0.4375f), 400f, 100f, 0.015625f,
+        ))
+    }
+
+    @Test
+    fun diagonalSweepIgnoresParallelAndInvisibleStrokesDespiteOverlappingBounds() {
+        val diagonal = ink(listOf(AnnotationPoint(0.25f, 0.25f), AnnotationPoint(0.75f, 0.75f)))
+        val parallel = ink(listOf(AnnotationPoint(0.125f, 0.375f), AnnotationPoint(0.625f, 0.875f)))
+        val items = listOf(diagonal, parallel, diagonal.copy(color = 0),
+            diagonal.copy(points = diagonal.points.map { it.copy(pressure = 0f) }), ink(listOf(center, center)))
+        val from = AnnotationPoint(0.25f, 0.75f)
+        val to = AnnotationPoint(0.75f, 0.25f)
+        assertEquals(setOf(0, 1, 4), annotationsAlongSegment(items, from, to, 400f, 400f, 0f))
+        assertEquals(setOf(1), annotationsAlongSegment(items, parallel.points.last(), parallel.points.first(), 400f, 400f, 0.02f))
+    }
+
+    @Test
+    fun eraserSweepRespectsTheNarrowEndOfATaperedStroke() {
+        val taper = ink(listOf(AnnotationPoint(0.25f, 0.5f, 0f), AnnotationPoint(0.75f, 0.5f)), 0.5f)
+        fun sweep(y: Float) = annotationsAlongSegment(
+            listOf(taper), AnnotationPoint(0f, y), AnnotationPoint(0.375f, y), 256f, 256f, 0.015625f,
+        )
+        assertEquals(setOf(0), sweep(0.578125f))
+        assertEquals(emptySet<Int>(), sweep(0.59375f))
+    }
+
+    @Test
     fun eraserIncludesRoundCapsAndToleranceWithoutExtendingTheWholeLine() {
         val stroke = ink(listOf(AnnotationPoint(0.25f, 0.5f), AnnotationPoint(0.75f, 0.5f)), 0.125f)
         assertEquals(setOf(0), hits(listOf(stroke), AnnotationPoint(0.1875f, 0.5f)))
