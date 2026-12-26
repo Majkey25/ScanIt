@@ -519,6 +519,20 @@ class DocumentActionsTest {
     }
 
     @Test
+    fun preparedSpeechKeepsItsHeadingAndTruncationAtTheVoiceLimit() {
+        val pages = listOf("x".repeat(MAX_TTS_CHARACTERS - "第 1 頁\n".length))
+        val chinese = buildDocumentText(pages) { "第 $it 頁" }
+        val speech = DocumentActionOutput.Speech(OcrScript.Chinese, chinese)
+        val english = DocumentActionOutput.Speech(OcrScript.Latin, buildDocumentText(pages))
+
+        assertEquals(MAX_TTS_CHARACTERS, chinese.value.length)
+        assertFalse(speech.truncated)
+        assertTrue(english.truncated)
+        assertEquals(chinese.value, speech.utterance)
+        assertEquals(OcrScript.Chinese, speech.script)
+    }
+
+    @Test
     fun speechTextIsExplicitNonEmptyStrictUtf8AndBounded() {
         assertNull(validatedSpeechText(" "))
         assertNull(validatedSpeechText("\ud800"))

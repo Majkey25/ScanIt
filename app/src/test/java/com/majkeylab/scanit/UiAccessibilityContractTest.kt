@@ -144,7 +144,7 @@ class UiAccessibilityContractTest {
         assertFalse(settings.contains("R.string.delete_pdf_after_share"))
         assertFalse(settings.contains("R.string.delete_images_after_share"))
         assertTrue(settings.contains("R.string.shared_files_kept_for_safety"))
-        listOf("values", "values-cs", "values-de", "values-es", "values-zh-rCN")
+        translationDirectories
             .forEach { directory ->
                 val strings = source("app/src/main/res/$directory/strings.xml")
                 assertTrue(strings.contains("<string name=\"shared_files_kept_for_safety\">"))
@@ -160,6 +160,7 @@ class UiAccessibilityContractTest {
                 "values-de" to "Buy Me a Coffee wird geöffnet.",
                 "values-es" to "Abriendo Buy Me a Coffee.",
                 "values-zh-rCN" to "正在打开 Buy Me a Coffee。",
+                "values-zh-rTW" to "正在開啟 Buy Me a Coffee。",
             )
 
         notices.forEach { (directory, notice) ->
@@ -178,7 +179,7 @@ class UiAccessibilityContractTest {
 
     @Test
     fun signatureAccessibilityHintNamesAvailableAlternatives() {
-        listOf("values", "values-cs", "values-de", "values-es", "values-zh-rCN").forEach { directory ->
+        translationDirectories.forEach { directory ->
             val strings = source("app/src/main/res/$directory/strings.xml")
             fun value(key: String): String = checkNotNull(
                 Regex("""<string name="$key">([^<]*)</string>""").find(strings),

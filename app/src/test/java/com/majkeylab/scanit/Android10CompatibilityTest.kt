@@ -68,8 +68,8 @@ class Android10CompatibilityTest {
         assertFalse(sources.contains("getContentUri(address.volume, address.id)"))
         assertTrue(sources.contains("mediaItemContentUri(address)"))
         assertTrue(renderer.contains("newBitmapRegionDecoder(source)"))
-        assertTrue(activity.contains("Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU"))
-        assertTrue(activity.contains("LEGACY_APP_LANGUAGE"))
+        assertTrue(activity.contains("Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU"))
+        assertTrue(activity.contains("localizedLegacyContext(newBase)"))
         assertFalse(receiver.contains("deleteDurableOutputs"))
         assertTrue(receiver.contains("discardPendingShareCleanups"))
     }

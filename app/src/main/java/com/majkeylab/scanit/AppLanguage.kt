@@ -51,4 +51,11 @@ internal fun resolveReadAloudLanguageTag(
     setting: ReadAloudLanguage,
     appLanguageTag: String?,
     systemLanguageTag: String,
-): String = setting.languageTag ?: appLanguageTag?.takeIf(String::isNotBlank) ?: systemLanguageTag
+): String {
+    setting.languageTag?.let { return it }
+    return when (val tag = appLanguageTag?.takeIf(String::isNotBlank) ?: systemLanguageTag) {
+        "zh-Hant" -> "zh-TW"
+        "zh-Hans" -> "zh-CN"
+        else -> tag
+    }
+}

@@ -5,11 +5,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+internal val translationDirectories =
+    listOf("values", "values-cs", "values-de", "values-es", "values-zh-rCN", "values-zh-rTW")
+
 class AppLanguageTest {
     @Test
     fun translatableKeysMatchAcrossAllLocales() {
         val repository = File("..").canonicalFile
-        val directories = listOf("values", "values-cs", "values-de", "values-es", "values-zh-rCN", "values-zh-rTW")
         val keyPattern = Regex("""<(?:string|plurals)\s+name="([^"]+)"([^>]*)>""")
         val required =
             setOf(
@@ -31,7 +33,7 @@ class AppLanguageTest {
                 "pdf_import_body",
             )
         val keysByDirectory =
-            directories.associateWith { directory ->
+            translationDirectories.associateWith { directory ->
                 File(repository, "app/src/main/res/$directory")
                     .listFiles { file -> file.isFile && file.extension == "xml" }
                     .orEmpty()
@@ -57,6 +59,22 @@ class AppLanguageTest {
         assertEquals(AppLanguage.Spanish, appLanguageForTag("es"))
         assertEquals(AppLanguage.SimplifiedChinese, appLanguageForTag("zh-Hans"))
         assertEquals(AppLanguage.TraditionalChinese, appLanguageForTag("zh-Hant"))
+    }
+
+    @Test
+    fun automaticSpeechRequestsTheSameRegionAsExplicitChineseVoices() {
+        for ((language, voice) in listOf(
+            AppLanguage.TraditionalChinese to ReadAloudLanguage.TraditionalChinese,
+            AppLanguage.SimplifiedChinese to ReadAloudLanguage.SimplifiedChinese,
+        )) {
+            assertEquals(
+                voice.languageTag,
+                resolveReadAloudLanguageTag(ReadAloudLanguage.Auto, language.languageTag, "en-US"),
+            )
+            assertEquals(voice.languageTag, resolveReadAloudLanguageTag(voice, "cs", "en-US"))
+        }
+        assertEquals("zh-HK", resolveReadAloudLanguageTag(ReadAloudLanguage.Auto, null, "zh-HK"))
+        assertEquals("de", resolveReadAloudLanguageTag(ReadAloudLanguage.German, "zh-Hant", "cs"))
     }
 
     @Test
