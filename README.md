@@ -1,8 +1,8 @@
-<h1 align="center">SeliaScan</h1>
+<h1 align="center">ScanGlint</h1>
 
-<p align="center"><img src="docs/play-store/assets/icon.png" width="112" height="112" alt="SeliaScan document scanner icon"></p>
+<p align="center"><img src="docs/play-store/assets/icon.png" width="112" height="112" alt="ScanGlint document scanner icon"></p>
 
-SeliaScan is the new product name for ScanIt. The Android package and existing repository URLs remain unchanged for update and purchase continuity.
+ScanGlint scans documents to PDF on Android and the web. Both Android editions keep their package names, and the repository URLs stay the same.
 
 <p align="center">
   <strong>Scan → save → share.</strong><br>
@@ -16,10 +16,10 @@ SeliaScan is the new product name for ScanIt. The Android package and existing r
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-111111"></a>
 </p>
 
-New here? [Contribute to SeliaScan](CONTRIBUTING.md).
+New here? [Contribute to ScanGlint](CONTRIBUTING.md).
 
 <p align="center">
-  <a href="https://github.com/Majkey25/ScanIt/releases/latest"><img src="docs/play-store/assets/feature-graphic.png" width="100%" alt="SeliaScan document scanner."></a>
+  <a href="https://github.com/Majkey25/ScanIt/releases/latest"><img src="docs/play-store/assets/feature-graphic.png" width="100%" alt="ScanGlint document scanner."></a>
 </p>
 
 ## Choose a document workflow
@@ -41,6 +41,7 @@ flowchart TD
 | Keep a scan after temporary files are cleared | Save it from Result to a folder or Gallery |
 | Add handwriting to an existing PDF | Recent scans → Document tools → Open PDF |
 | Extract images or combine them into a PDF | Convert → PDF to images or Images to PDF |
+| Attach a new scan to CodaCue | Start the scan in CodaCue and confirm it in ScanGlint |
 
 [PDF import](app/src/main/java/com/majkeylab/scanit/PdfImport.kt) prepares the pages. The [editor canvas](app/src/main/java/com/majkeylab/scanit/DocumentEditorCanvas.kt) handles marks on top of them.
 
@@ -320,9 +321,9 @@ the previously viewed Result; completed scans remain available from Recent.
 or read the [full changelog](CHANGELOG.md).
 
 <p align="center">
-  <img src="docs/play-store/assets/en-US/phone/01-capture.png" width="23%" alt="SeliaScan automatic document capture with edge detection.">
+  <img src="docs/play-store/assets/en-US/phone/01-capture.png" width="23%" alt="ScanGlint automatic document capture with edge detection.">
   <img src="docs/play-store/assets/en-US/phone/02-review.png" width="23%" alt="Google scan review with crop, enhancement, filters, rotation, and page controls.">
-  <img src="docs/play-store/assets/en-US/phone/03-result.png" width="23%" alt="SeliaScan result with rescan, signature, document actions, sharing, printing, and file details.">
+  <img src="docs/play-store/assets/en-US/phone/03-result.png" width="23%" alt="ScanGlint result with rescan, signature, document actions, sharing, printing, and file details.">
   <img src="docs/play-store/assets/en-US/phone/04-file-details.png" width="23%" alt="Expanded PDF and image details with inline renaming, size, format, and location controls.">
 </p>
 
@@ -335,17 +336,17 @@ or read the [full changelog](CHANGELOG.md).
 
 [See all English and Czech screenshots](docs/play-store/assets/).
 
-## Why SeliaScan exists
+## Why ScanGlint exists
 
 Sending a scanned document should not require understanding folders, file
-managers, or export dialogs. Open SeliaScan and the scanner starts. Capture one or
+managers, or export dialogs. Open ScanGlint and the scanner starts. Capture one or
 more pages, check the result, then share the PDF or images through Android.
 
 The interface is monochrome and follows the system language by default. English,
 Czech, German, Spanish, Simplified Chinese, and Traditional Chinese can also be selected from one
 compact language picker in Settings.
 
-SeliaScan was built with AI-assisted coding and design. The maintainer reviews the
+ScanGlint was built with AI-assisted coding and design. The maintainer reviews the
 source, release artifacts, and real-device workflows.
 
 ## Features
@@ -355,10 +356,10 @@ source, release artifacts, and real-device workflows.
 - Single-page and multi-page PDF/JPEG output.
 - Gallery import directly inside the scanner, with Google's crop/review editor.
 - Lazy page thumbnails for browsing multi-page results without decoding every page at once.
-- Google's review editor provides page previews, crop and rotate, and Original, Auto, Color, Grayscale, Black and white, and Shadows filters before SeliaScan creates the result.
+- Google's review editor provides page previews, crop and rotate, and Original, Auto, Color, Grayscale, Black and white, and Shadows filters before ScanGlint creates the result.
 - Automatic orientation correction from reliable text-line angles; ambiguous pages keep the scanner orientation.
 - Searchable PDFs with an invisible, on-device recognized text layer that can be turned off.
-- Measured PDF size goals of Original, 200 KB, 500 KB, 1 MB, 5 MB, 10 MB, 20 MB, or a custom 1 KB–500 MB target; SeliaScan reports the actual size when a readable result cannot meet the selected goal.
+- Measured PDF size goals of Original, 200 KB, 500 KB, 1 MB, 5 MB, 10 MB, 20 MB, or a custom 1 KB–500 MB target; ScanGlint reports the actual size when a readable result cannot meet the selected goal.
 - Recent scans dashboard for up to eight bounded temporary working copies.
 - Automatic PDF and Gallery saving, each configurable in Settings.
 - Manual PDF, image, or combined saving from File details.
@@ -373,12 +374,12 @@ source, release artifacts, and real-device workflows.
 - Reusable drawn, imported, or scanned signatures and stamps, dragged directly into place on a selected page. These are image annotations, not digital or cryptographic signatures.
 - Android system printing with page-range support.
 - Monochrome light/dark UI with system, English, Czech, German, Spanish, Simplified Chinese, and Traditional Chinese language selection.
-- Stable variants have no SeliaScan account, subscription, first-party analytics, advertising SDK, or cloud document library.
-- No broad storage, camera, contacts, location, account, or notification permission requested by SeliaScan.
+- Stable variants have no ScanGlint account, subscription, first-party analytics, advertising SDK, or cloud document library.
+- No broad storage, camera, contacts, location, account, or notification permission requested by ScanGlint.
 
 ## Install
 
-Download the public GitHub APK from the [latest release](https://github.com/Majkey25/ScanIt/releases/latest): choose the asset whose name ends in `-GITHUB-FULL.apk`, not the `-PLAY-FULL.aab` bundle or the checksum file. SeliaScan supports Android 10 and newer.
+Download the public GitHub APK from the [latest release](https://github.com/Majkey25/ScanIt/releases/latest): choose the asset whose name ends in `-GITHUB-FULL.apk`, not the `-PLAY-FULL.aab` bundle or the checksum file. ScanGlint supports Android 10 and newer.
 
 Google Play services may download the scanner and recognition modules before
 their first use. This repository builds the full GitHub and Google Play editions.
@@ -395,7 +396,7 @@ Requirements for the current public code:
 
 ```mermaid
 flowchart LR
-    A["Open SeliaScan"] --> B["ML Kit scanner"]
+    A["Open ScanGlint"] --> B["ML Kit scanner"]
     B --> C["Bounded local working copy"]
     C --> D["PDF / Gallery"]
     C --> E["Share / Print"]
@@ -403,7 +404,7 @@ flowchart LR
     C --> G["Local cleanup"]
 ```
 
-The scanner processes document content on-device. SeliaScan keeps at most eight
+The scanner processes document content on-device. ScanGlint keeps at most eight
 temporary scan directories for Result and Recent scans. Android may clear these
 working copies. PDFs saved to Downloads or a selected folder and images saved to
 Gallery remain until the user deletes them.
@@ -413,11 +414,11 @@ Gallery remain until the user deletes them.
 - Ordinary scanning, OCR, barcode detection, redaction, and file creation remain on-device.
 - Smart cleanup and Manual cleanup process document pixels locally and preserve the parent revision.
 - Google Play services and ML Kit may process diagnostic and usage telemetry; scanned input remains on-device according to Google's ML Kit documentation.
-- SeliaScan does not send scanned content to a maintainer-operated server.
+- ScanGlint does not send scanned content to a maintainer-operated server.
 - File sharing uses scoped content URIs with read access granted to the selected receiving app.
 - Saved-output changes are verified before activation and remove only the exact previously tracked output.
 - Copied OCR and barcode results are marked as sensitive; detected payloads never open automatically.
-- Android backup and device transfer are disabled for SeliaScan app data.
+- Android backup and device transfer are disabled for ScanGlint app data.
 - Sharing and printing hand a user-selected document to another app or service under that recipient's terms.
 - Optional speech playback passes text to the Android speech engine after confirmation. The engine may process text online.
 
@@ -499,11 +500,11 @@ credentials, or device identifiers. Report vulnerabilities [privately](SECURITY.
 
 ## License
 
-The current SeliaScan source is available under the [MIT License](LICENSE). Third-party components retain their own terms. See [third-party notices](THIRD_PARTY_NOTICES.md). For older releases, check the license shipped with each version.
+The current ScanGlint source is available under the [MIT License](LICENSE). Third-party components retain their own terms. See [third-party notices](THIRD_PARTY_NOTICES.md). For older releases, check the license shipped with each version.
 
 ## Support
 
-SeliaScan is free to use. If it saves you time, an optional tip helps fund future
+ScanGlint is free to use. If it saves you time, an optional tip helps fund future
 maintenance. It does not unlock features or change support priority.
 
 <p>

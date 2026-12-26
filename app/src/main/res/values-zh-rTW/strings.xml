@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">SeliaScan</string>
+    <string name="app_name">ScanGlint</string>
     <string name="try_again">再試一次</string>
     <string name="document_tools">文件工具</string>
     <string name="open_file">開啟檔案</string>
@@ -77,10 +77,10 @@
     <string name="image_format_jpeg">JPG · 高品質</string>
     <string name="image_format_png">PNG · 無損</string>
     <string name="unknown_output_title">匯出需要檢查</string>
-    <string name="unknown_output_warning">中斷的匯出可能留下了未識別的外部檔案，SeliaScan 不會猜測或刪除它。</string>
+    <string name="unknown_output_warning">中斷的匯出可能留下了未識別的外部檔案，ScanGlint 不會猜測或刪除它。</string>
     <string name="review_output_warning">檢查</string>
     <string name="unknown_output_confirm_title">將匯出標示為已檢查？</string>
-    <string name="unknown_output_confirm_body">請手動檢查所選資料夾，可能仍有未識別的外部檔案。這只會清除 SeliaScan 的本機警告，不會刪除任何檔案。</string>
+    <string name="unknown_output_confirm_body">請手動檢查所選資料夾，可能仍有未識別的外部檔案。這只會清除 ScanGlint 的本機警告，不會刪除任何檔案。</string>
     <string name="unknown_output_confirm">我已檢查</string>
     <string name="save_now">立即儲存</string>
     <string name="saving_now">儲存中…</string>
@@ -94,10 +94,10 @@
     <string name="opening_document">正在開啟文件…</string>
     <string name="recent_scan_unavailable">此最近掃描已無法使用。</string>
     <string name="recent_history_unavailable">無法載入最近的掃描。</string>
-    <string name="state_update_failed">無法更新 SeliaScan，請再試一次。</string>
+    <string name="state_update_failed">無法更新 ScanGlint，請再試一次。</string>
     <string name="recent_delete_failed">無法刪除最近的掃描。</string>
     <string name="recent_delete_partial">部分所選檔案已刪除，其餘檔案仍在清單中，請再試一次。</string>
-    <string name="recent_delete_metadata_failed">檔案可能已刪除，但 SeliaScan 無法更新其記錄，請再試一次。</string>
+    <string name="recent_delete_metadata_failed">檔案可能已刪除，但 ScanGlint 無法更新其記錄，請再試一次。</string>
     <string name="recent_delete_cache_failed">所選檔案已刪除，但無法移除「最近」項目，請再試一次。</string>
     <string name="shared_output_delete_failed">有已儲存的檔案無法刪除，請從「最近的掃描」重試。</string>
     <string name="output_create_cleanup_required">有未完成的已儲存檔案需要清理，之後才能再次變更此輸出。</string>
@@ -110,7 +110,7 @@
     <string name="delete_pdf_and_images">兩者都刪除</string>
     <string name="remove_from_recent">從「最近」移除</string>
     <string name="recent_delete_saved_hint">所選的已儲存檔案將從你的裝置刪除。此掃描會保留在「最近」中，直到沒有已儲存檔案為止。</string>
-    <string name="recent_delete_legacy_hint">已儲存檔案的詳細資料無法使用，因此 SeliaScan 不會猜測要刪除哪些檔案，只能移除此最近預覽。</string>
+    <string name="recent_delete_legacy_hint">已儲存檔案的詳細資料無法使用，因此 ScanGlint 不會猜測要刪除哪些檔案，只能移除此最近預覽。</string>
     <string name="recent_delete_pending_hint">所選的已儲存檔案已經不存在。請重試移除此「最近」預覽；不會刪除其他已儲存檔案。</string>
     <string name="deleting_scan">刪除中…</string>
     <string name="recent_scan_preview">最近掃描預覽</string>
@@ -165,7 +165,7 @@
     <string name="pdf_size_unit_mb">MB</string>
     <string name="pdf_size_custom_hint">請使用 1–500,000 KB 或 1–500 MB。</string>
     <string name="save">儲存</string>
-    <string name="pdf_size_hint">大小限制使用已測量且可讀的版本。若無法達到限制，SeliaScan 會保留最小的可讀 PDF 並顯示其實際大小。</string>
+    <string name="pdf_size_hint">大小限制使用已測量且可讀的版本。若無法達到限制，ScanGlint 會保留最小的可讀 PDF 並顯示其實際大小。</string>
     <string name="searchable_pdf">可搜尋的 PDF</string>
     <string name="searchable_pdf_hint">將辨識出的文字加入 PDF，讓你可以搜尋和複製。文字在此裝置上讀取。</string>
 
@@ -193,7 +193,7 @@
     <string name="scanner_unexpected_error">掃描意外結束，請再試一次。</string>
     <string name="pdf_tree_release_warning">無法釋放先前的資料夾權限。</string>
     <string name="opening_scanner">正在開啟掃描器…</string>
-    <string name="starting_scanit">正在開啟 SeliaScan…</string>
+    <string name="starting_scanit">正在開啟 ScanGlint…</string>
     <string name="saving_document">正在儲存文件…</string>
     <string name="images_save_failed">無法將圖片儲存到相簿，文件仍可分享。</string>
     <string name="pdf_save_failed">無法儲存 PDF，文件仍可分享。</string>
@@ -324,7 +324,7 @@
     <string name="document_action_truncated">結果已縮短以符合顯示。</string>
     <string name="document_action_failed">無法完成文件動作。</string>
     <string name="document_action_model_unavailable">裝置端模型尚未可用，Google Play 服務可能仍在下載，請稍後再試。</string>
-    <string name="document_action_clip_label">SeliaScan 文件結果</string>
+    <string name="document_action_clip_label">ScanGlint 文件結果</string>
     <string name="export_text">匯出文字</string>
     <string name="exporting_text">正在儲存文字…</string>
     <string name="text_export_saved">文字已儲存。</string>

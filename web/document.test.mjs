@@ -14,7 +14,7 @@ test('move and rotation/crop leave the expected page bounds', () => {
 });
 test('filename sanitation preserves readable Unicode and one extension', () => {
   assert.equal(pdfName('Příloha/Účet.PDF'), 'Příloha_Účet.pdf');
-  assert.equal(pdfName('...'), 'SeliaScan.pdf');
+  assert.equal(pdfName('...'), 'ScanGlint.pdf');
 });
 test('PDF emits ordered image pages and byte offsets that resolve independently', async () => {
   const bytes = Uint8Array.of(255, 216, 0, 188, 255, 217);

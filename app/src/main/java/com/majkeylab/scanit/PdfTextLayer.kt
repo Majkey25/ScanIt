@@ -174,7 +174,7 @@ private fun pdfNumber(value: Double): String =
     value.toBigDecimal().setScale(2, RoundingMode.HALF_UP).toPlainString()
 
 internal const val PDF_TEXT_FONT_OBJECTS = 6
-private const val FONT_NAME = "SeliaScanText"
+private const val FONT_NAME = "ScanGlintText"
 private const val FONT_UNITS = 1_000
 private const val GLYPH_WIDTH = 500
 private const val FONT_ASCENT = 800
