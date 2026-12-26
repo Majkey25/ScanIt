@@ -1,5 +1,9 @@
 # Changelog
 
+## [3.3.1] - 2026-12-26
+
+* Protect cached scans when saving recognized text. If a location is unsuitable, the extracted text stays available so you can choose another location.
+
 ## [3.3.0] - 2026-12-26
 
 * Choose Traditional Chinese (Taiwan) for the Android interface and for reading documents aloud. Thanks to [Alan Chan](https://github.com/alanchan-io) for [the translation](https://github.com/Majkey25/ScanIt/pull/133).
