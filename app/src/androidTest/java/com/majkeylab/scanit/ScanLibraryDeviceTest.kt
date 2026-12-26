@@ -4,6 +4,7 @@ import android.content.Intent
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.ViewModelProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -17,6 +18,7 @@ import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -76,7 +78,14 @@ class ScanLibraryDeviceTest {
             } finally {
                 document.close()
             }
-            val result = prepareScanResult(context, Uri.fromFile(source))
+            val transfer = compose.runOnIdle {
+                ViewModelProvider(compose.activity)[ScanPdfTransfer::class.java].prepare(Uri.fromFile(source))
+            }
+            compose.activityRule.scenario.recreate()
+            compose.runOnIdle {
+                assertSame(transfer, ViewModelProvider(compose.activity)[ScanPdfTransfer::class.java].pending)
+            }
+            val result = transfer.await()
             val uri = requireNotNull(result.data)
             try {
                 assertEquals("content", uri.scheme)

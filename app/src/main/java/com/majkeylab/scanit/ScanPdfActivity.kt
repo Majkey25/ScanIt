@@ -1,5 +1,6 @@
 package com.majkeylab.scanit
 
+import android.app.Application
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -7,10 +8,14 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.viewModels
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.withStarted
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
@@ -18,7 +23,9 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -30,8 +37,19 @@ internal fun acceptsScanRequest(action: String?, caller: String?, debug: Boolean
     action == SCAN_PDF_ACTION && (caller == LISTS_PACKAGE ||
         debug && (caller == "$LISTS_PACKAGE.studioqa" || caller == "$LISTS_PACKAGE.debug"))
 
+// The recipient must get one result even if the scanner rotates during a long copy.
+internal class ScanPdfTransfer(application: Application) : AndroidViewModel(application) {
+    var pending: Deferred<Intent>? = null
+        private set
+
+    fun prepare(source: Uri): Deferred<Intent> =
+        pending ?: viewModelScope.async { prepareScanResult(getApplication(), source) }
+            .also { pending = it }
+}
+
 // This flow never opens a previous scan or accepts a source URI from the caller.
 class ScanPdfActivity : ComponentActivity() {
+    private val transfer by viewModels<ScanPdfTransfer>()
     private var waitingForScanner = false
     private val scanner = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         waitingForScanner = false
@@ -48,12 +66,22 @@ class ScanPdfActivity : ComponentActivity() {
             failScan()
             return@registerForActivityResult
         }
+        returnWhenReady(transfer.prepare(pdf.uri))
+    }
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(localizedLegacyContext(newBase))
+    }
+
+    private fun returnWhenReady(copy: Deferred<Intent>) {
         lifecycleScope.launch {
             try {
-                val response = prepareScanResult(applicationContext, pdf.uri)
-                if (!isFinishing && !isDestroyed) {
-                    setResult(RESULT_OK, response)
-                    finish()
+                val response = copy.await()
+                lifecycle.withStarted {
+                    if (!isFinishing) {
+                        setResult(RESULT_OK, response)
+                        finish()
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -70,11 +98,17 @@ class ScanPdfActivity : ComponentActivity() {
             finish()
             return
         }
-        if (savedInstanceState != null) {
-            waitingForScanner = savedInstanceState.getBoolean("waiting")
-            if (!waitingForScanner) finish()
+        transfer.pending?.let {
+            returnWhenReady(it)
             return
         }
+        if (savedInstanceState?.getBoolean("copying") == true) {
+            // The process died. Never reopen the camera or recover an unrelated scan.
+            failScan()
+            return
+        }
+        waitingForScanner = savedInstanceState?.getBoolean("waiting") == true
+        if (waitingForScanner) return
         try {
             val settings = SettingsStore(this).load()
             val options = GmsDocumentScannerOptions.Builder()
@@ -85,12 +119,17 @@ class ScanPdfActivity : ComponentActivity() {
                 .build()
             GmsDocumentScanning.getClient(options).getStartScanIntent(this)
                 .addOnSuccessListener { sender ->
-                    if (isFinishing || isDestroyed) return@addOnSuccessListener
-                    try {
-                        waitingForScanner = true
-                        scanner.launch(IntentSenderRequest.Builder(sender).build())
-                    } catch (_: RuntimeException) {
-                        failScan()
+                    lifecycleScope.launch {
+                        lifecycle.withStarted {
+                            if (!isFinishing) {
+                                try {
+                                    waitingForScanner = true
+                                    scanner.launch(IntentSenderRequest.Builder(sender).build())
+                                } catch (_: RuntimeException) {
+                                    failScan()
+                                }
+                            }
+                        }
                     }
                 }
                 .addOnFailureListener { failScan() }
@@ -101,6 +140,7 @@ class ScanPdfActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("waiting", waitingForScanner)
+        outState.putBoolean("copying", transfer.pending != null)
         super.onSaveInstanceState(outState)
     }
 

@@ -8,12 +8,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScanLibraryTest {
-    private val first = RecentScan("Scan_1", "Žlutý.pdf", Instant.EPOCH, 4, 800, File("1"), imageName = "Receipt")
+    private val first = RecentScan("Scan_1", "Žlutý.pdf", Instant.EPOCH, 4, 800, File("1"),
+        imageNames = listOf("Receipt_01.jpg", "Receipt_02.jpg"))
     private val second = RecentScan("Scan_2", "Invoice.pdf", Instant.ofEpochSecond(1), 1, 200, File("2"))
     private val scans = listOf(first, second)
 
     @Test fun findsBothExportsAndOriginalNameWithoutChangingIdentities() {
-        for (term in listOf("žlutý ", " RECEIPT", "scan_1")) {
+        for (term in listOf("žlutý ", " RECEIPT", "Receipt_02.jpg", "scan_1")) {
             assertEquals(listOf(first), scans.visibleScans(term, ScanOrder.Newest))
         }
         assertTrue(scans.visibleScans("missing", ScanOrder.Name).isEmpty())

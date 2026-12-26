@@ -1559,7 +1559,7 @@ private fun readCacheEntry(
         RecentScan(
             cacheId = cacheId,
             displayName = exportedPdf?.displayName?.takeIf { it.isNotBlank() } ?: imageName ?: cacheId,
-            imageName = imageName,
+            imageNames = exportedImages.mapNotNull { it.displayName },
             createdAt = Instant.ofEpochMilli(outputs?.createdAtEpochMs ?: directory.lastModified()),
             pageCount = orderedPages.size,
             pdfBytes = exactPdf.length(),
