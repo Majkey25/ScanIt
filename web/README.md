@@ -1,15 +1,13 @@
 # SeliaScan Web
 
-A separate static progressive web app for the scan → save workflow. It lives under the existing GitHub Pages `docs/app/` path. Android sources, builds, release automation, and the original site and policy pages are unchanged.
+Open [the scanner](https://majkey25.github.io/ScanIt/app/) in Safari or a modern browser. Take a photo or choose images. Reorder, rotate, crop and filter them. Choose A4, US Letter or Fit image (144 pixels per inch). Create the PDF, then download it or use the system share sheet. Safari can add the scanner to the Home Screen.
 
-- Take a photo with the device's camera picker, or choose multiple images. Reorder, rotate, crop image edges, clean the paper or use black and white, then export or share one A4 PDF. Choose a compact or higher-quality output.
-- All image processing and PDF construction run on the device. No account, telemetry, external runtime dependencies or document uploads. The service worker caches only app assets. Use Save to library to keep editable scans in this browser’s IndexedDB. Unsaved work is session-only. Browser site-data removal, eviction, private browsing, or switching browsers can remove or hide the local library; export important PDFs. The library does not sync.
-- Up to 16 browser-readable images of 20 MiB each, downsampled to a maximum 1800-pixel edge. JPEG/PNG are portable; HEIC depends on the system picker and browser. Export is image-only, no OCR, PDF import, perspective correction or native document editor in this version.
+Use up to 16 browser-readable images of 20 MiB each. JPEG and PNG are portable. HEIC depends on the system picker and browser. The long edge is limited to 1800 pixels. Output is image-only. OCR, perspective correction and PDF import are Android features.
 
-## Run locally
+Files are processed in the tab without uploads. Save work before leaving. An optional .seliascan download contains a version line, a UTF-8 JSON header and normalized JPEG pages in order. Drafts are unencrypted and include uncropped images. Do not share a draft as a redacted document. No new scans are saved to site storage. Other sites on the same origin can access its storage. Older browser scans remain available on demand for export or deletion. See [web privacy](https://majkey25.github.io/ScanIt/privacy.html#web).
 
-From the repository root, serve the dedicated directory: `python3 -m http.server 8210 --directory docs`. Open `http://localhost:8210/app/`. On an iPhone, use an HTTPS preview and Safari → Share → Add to Home Screen; first load it online to install the offline shell. The existing GitHub Pages source serves the app at `https://majkey25.github.io/ScanIt/app/` after publication. If you host it elsewhere, preserve the base path and use HTTPS.
+## Verification
 
-Run unit tests from the repository root: `node --test web/document.test.mjs`. For browser acceptance, import two different photos, swap order, rotate and crop a page, save and open the two-page PDF, then reload with networking disabled. Also check camera picker and Files/share on a physical iPhone before release.
+Run `node --test web/*.test.mjs` with Node 22 or later. Serve the static directory locally with `python3 -m http.server 8210 --bind 127.0.0.1 --directory docs`. Open `http://127.0.0.1:8210/app/`. Use HTTPS for mobile devices. No third-party scripts or build step are needed. Bump the service worker cache version whenever the shell changes.
 
-The app icon is derived from the Android project's existing SeliaScan icon. Do not copy the web files into the Android build.
+Check two different images, swap them, rotate and crop one, apply a filter to both and reopen a downloaded draft. Verify that a corrupt file does not discard existing pages. Check PDF orientation, size and download. Reload offline after the service worker activates. Verify that no document requests or new scan records appear. Check camera capture, Files and sharing separately on physical Apple hardware when available.

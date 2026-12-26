@@ -65,4 +65,8 @@ Do not send private documents or credentials.
 The maintainer is Matěj Teplý, publishing as Majkey. For support-data rights,
 retention and provider details, use the canonical policy linked above.
 
-Last updated: 2026-12-23.
+## Web scanner
+
+The [web scanner](https://majkey25.github.io/ScanIt/app/) uses local JavaScript to process images, names and edits. It does not upload them or save new scans to site storage. The offline cache contains public interface files. Earlier optional IndexedDB scans share the majkey25.github.io origin. Open or delete them through Find older browser scans. Draft downloads contain uncropped pages without encryption. Selected file providers and sharing apps can keep or sync copies. GitHub Pages logs visitor IP addresses for security. See the [web privacy policy](https://majkey25.github.io/ScanIt/privacy.html#web).
+
+Last updated: 2026-12-26.

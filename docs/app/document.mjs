@@ -20,7 +20,9 @@ export function pdfName(value) {
   const cleaned = value.replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().replace(/\.+$/, '');
   return (cleaned || 'SeliaScan') + '.pdf';
 }
-export function createPdf(pages) {
+export function createPdf(pages, paper = 'a4') {
+  if (!['a4', 'letter', 'fit'].includes(paper)) throw new RangeError('Unknown paper size.');
+  const sheet = paper === 'letter' ? [612, 792] : a4;
   if (pages.length === 0) throw new RangeError('PDF requires at least one page.');
   const chunks = [];
   let length = 0;
@@ -53,8 +55,10 @@ export function createPdf(pages) {
       throw new TypeError('Expected a JPEG page and positive pixel dimensions.');
     }
     const id = 3 + 3 * i;
-    const [paperW, paperH] = width > height ? [...a4].reverse() : a4;
-    const scale = Math.min((paperW - 32) / width, (paperH - 32) / height);
+    const [paperW, paperH] = paper === 'fit'
+      ? [width * 0.5, height * 0.5]
+      : width > height ? [...sheet].reverse() : sheet;
+    const scale = paper === 'fit' ? 0.5 : Math.min((paperW - 32) / width, (paperH - 32) / height);
     const w = width * scale, h = height * scale;
     const x = (paperW - w) / 2, y = (paperH - h) / 2;
     object(id, () => add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + paperW + ' ' + paperH +
