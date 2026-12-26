@@ -1,8 +1,10 @@
 package com.majkeylab.scanit
 
 import android.os.Build
+import android.os.Bundle
 import android.os.Process
 import android.util.Log
+import androidx.test.platform.app.InstrumentationRegistry
 import java.util.Random
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicInteger
@@ -96,7 +98,12 @@ class BloodPixelsDeviceTest {
                 }
             }
             val medians = elapsed.map { it.sorted()[2] / 1e6 }
-            Log.i("BloodPixels", "$mode single worker median ms Kotlin/Blood $medians")
+            val message = "$mode single worker median ms Kotlin/Blood $medians"
+            Log.i("BloodPixels", message)
+            InstrumentationRegistry.getInstrumentation().sendStatus(
+                2,
+                Bundle().apply { putString("bloodTiming", message) },
+            )
         }
     }
 
