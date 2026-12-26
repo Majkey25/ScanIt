@@ -39,6 +39,9 @@ jobs:
         with:
           cache-provider: basic
 
+      - name: Test WebAssembly and JavaScript filters
+        run: node --test web/*.test.mjs
+
       - name: Run quality gate
         shell: pwsh
         run: ./tools/build.ps1 -AllowUnsigned

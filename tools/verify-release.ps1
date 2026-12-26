@@ -21,7 +21,7 @@ $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $false
 $isWindowsHost = [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT
 $androidNamespace = "http://schemas.android.com/apk/res/android"
-$expectedVersionCode = "69"
+$expectedVersionCode = "70"
 $expectedMinSdk = "29"
 $expectedTargetSdk = "36"
 $publicFlavor = $Flavor -ne "internal"
@@ -232,15 +232,15 @@ Assert-ReleasePolicyConfiguration
 switch ($Flavor) {
     "internal" {
         $expectedPackage = "com.majkeylab.scanit.internal"
-        $expectedVersionName = "3.3.1-internal"
+        $expectedVersionName = "3.4.0-internal"
     }
     "github" {
         $expectedPackage = "com.majkeylab.scanit.github"
-        $expectedVersionName = "3.3.1"
+        $expectedVersionName = "3.4.0"
     }
     "play" {
         $expectedPackage = "com.majkeylab.scanit"
-        $expectedVersionName = "3.3.1"
+        $expectedVersionName = "3.4.0"
     }
 }
 $expectedPermissions = @(Get-ExpectedUsesPermissions -Flavor $Flavor -Package $expectedPackage)
@@ -477,6 +477,13 @@ function Get-ArchiveFacts {
                 throw "Archive is missing required entry: $requiredEntry"
             }
         }
+        $libraryPrefix = if ($artifactType -eq "apk") { "lib" } else { "base/lib" }
+        foreach ($library in @("libscan.so", "libscan_jni.so")) {
+            $entry = $archive.GetEntry("$libraryPrefix/arm64-v8a/$library")
+            if ($null -eq $entry -or $entry.Length -eq 0) {
+                throw "Archive is missing the ARM64 scan filter: $library"
+            }
+        }
         if ($publicFlavor -and $hasBlockedText) {
             throw "Public release artifact contains blocked Gemini, Ads, Billing, or consent SDK residue."
         }
@@ -485,6 +492,7 @@ function Get-ArchiveFacts {
             foreach ($legalEntry in @(
                 "$legalPrefix/legal/THIRD_PARTY_NOTICES.md"
                 "$legalPrefix/legal/LICENSES/Apache-2.0.txt"
+                "$legalPrefix/legal/LICENSES/Blood-MIT.txt"
                 "$legalPrefix/legal/LICENSES/MIT.txt"
             )) {
                 $packagedEntry = $archive.GetEntry($legalEntry)
