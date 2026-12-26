@@ -1,5 +1,9 @@
 # Changelog
 
+## [3.3.0] - 2026-12-26
+
+* Choose Traditional Chinese (Taiwan) for the Android interface and for reading documents aloud. Thanks to [Alan Chan](https://github.com/alanchan-io) for [the translation](https://github.com/Majkey25/ScanIt/pull/133).
+
 ## [3.2.0] - 2026-12-26
 
 * Find scans and exported images without typing Latin accents. File names and IDs stay unchanged.
