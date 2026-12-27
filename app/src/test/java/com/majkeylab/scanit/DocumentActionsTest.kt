@@ -514,7 +514,10 @@ class DocumentActionsTest {
         assertEquals(hit.alternativeSpelling, raw.substring(hit.start, hit.endExclusive))
         assertEquals(TextMatch(1, 0, 8, "Dábelské"), findText(snapshot, "ďábelské").single())
         assertEquals(listOf(TextMatch(1, 0, 8)), findText(snapshot, "dábelské"))
-        assertEquals(listOf(TextMatch(0, 0, 3)), findText(snapshot.copy(pageTexts = listOf("kůň kun")), "kůň"))
+        assertEquals(
+            listOf(TextMatch(1, 0, 3), TextMatch(0, 0, 3, "kun")),
+            findText(snapshot.copy(pageTexts = listOf("kun", "KŮŇ")), "kůň"),
+        )
         assertEquals(raw, snapshot.pageTexts.first())
     }
 
