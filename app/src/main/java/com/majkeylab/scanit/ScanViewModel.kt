@@ -2201,7 +2201,7 @@ internal class ScanViewModel(
         val current = mutableState.value as? ScreenState.Result ?: return
         if (!current.pageCopyStatus.needsRecovery || current.resultActionsBlocked || current.pagePreviewLoading) return
         val original = current.scan.cached
-        val openCopy = current.pageCopyStatus == PageCopyStatus.Unconfirmed
+        val openCopy = current.pageCopyStatus.awaitingCopy
         val expected = if (openCopy) unconfirmedPageCopy ?: return else original
         val generation = beginRouteMutation()
         mutableState.value = current.copy(pageCopyStatus = PageCopyStatus.Reconnecting)
@@ -2239,7 +2239,7 @@ internal class ScanViewModel(
                 if (!routeMutationGate.isCurrent(generation)) return@withCheckpointHandoff
                 if (resumed == null) {
                     mutableState.value = current.copy(
-                        pageCopyStatus = if (openCopy) PageCopyStatus.Unconfirmed else PageCopyStatus.ReopenOriginal,
+                        pageCopyStatus = if (openCopy) PageCopyStatus.ReopenCopy else PageCopyStatus.ReopenOriginal,
                     )
                 } else {
                     val (saved, snapshot) = resumed

@@ -72,5 +72,6 @@
     <string name="page_copy_failed">Could not create the copy. Your selection is still here. Try again.</string>
     <string name="discard_page_selection">Discard page selection?</string>
     <string name="organize_short">Organize</string>
+    <string name="page_copy_reopen_copy">This window cannot confirm the copy. Open the copy in the active window first, then try again here. Check Recent scans before saving another copy.</string>
     <string name="page_copy_unconfirmed">The copy may already exist. Open it to check what was saved. Your selection is still here.</string>
 </resources>

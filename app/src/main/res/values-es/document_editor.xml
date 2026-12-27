@@ -72,5 +72,6 @@
     <string name="page_copy_failed">No se pudo crear la copia. Se mantuvo la selección. Inténtalo de nuevo.</string>
     <string name="discard_page_selection">¿Descartar la selección de páginas?</string>
     <string name="organize_short">Organizar</string>
+    <string name="page_copy_reopen_copy">No se puede verificar la copia aquí. Ábrela en la ventana activa e inténtalo de nuevo aquí. Revisa los escaneos recientes antes de guardar otra copia.</string>
     <string name="page_copy_unconfirmed">Puede que la copia ya exista. Ábrela para comprobar qué se guardó. Tu selección sigue aquí.</string>
 </resources>

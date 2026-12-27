@@ -143,6 +143,8 @@ class PageOverviewDeviceTest {
         page(1).performClick()
         page(2).performClick()
         page(2).performClick()
+        button(R.string.undo_drawing).performScrollTo().performClick()
+        page(2).assertIsSelected().performClick()
         page(3).assertIsSelected()
         page(1).assertIsSelected()
         compose.onNodeWithText(context.getString(R.string.page_copy_order, 3, 1, 2)).performScrollTo().assertIsDisplayed()

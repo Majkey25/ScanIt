@@ -106,6 +106,15 @@ class DocumentEditorViewModelDeviceTest {
             val committed = checkNotNull(fixture.settings.activeResultCacheId())
             assertNotEquals(original.baseName, committed)
             assertEquals(PageCopyStatus.Unconfirmed, result(viewModel).pageCopyStatus)
+            val other = fixture.settings.authoritySnapshot().owner
+            assertEquals(AuthorityMutationResult.Applied, fixture.settings.saveActiveResult(fixture.second.baseName, other))
+            val newer = other.withCheckpoint(ActiveResultCheckpoint(fixture.second.baseName))
+            act(viewModel) { viewModel.resumePageCopy() }
+            assertEquals(PageCopyStatus.ReopenCopy, result(viewModel).pageCopyStatus)
+            act(viewModel) { viewModel.savePageCopy(request) }
+            assertEquals(PageCopyStatus.ReopenCopy, result(viewModel).pageCopyStatus)
+            assertTrue(fixture.settings.ownsActiveResult(newer))
+            assertEquals(AuthorityMutationResult.Applied, fixture.settings.saveActiveResult(committed, newer))
             act(viewModel) { viewModel.resumePageCopy() }
             val copy = result(viewModel)
             assertEquals(PageCopyStatus.Idle, copy.pageCopyStatus)

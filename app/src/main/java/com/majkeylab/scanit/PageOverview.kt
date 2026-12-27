@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
@@ -76,15 +77,18 @@ internal fun PageOverview(
     val enabled = !result.resultActionsBlocked
     // Null means browse. An empty selection means the user is composing a new document.
     var selection by rememberSaveable { mutableStateOf(if (startOrganizing) intArrayOf() else null) }
+    var undoOrder by rememberSaveable { mutableStateOf<IntArray?>(null) }
     val order = selection?.toList()
     var submitted by rememberSaveable { mutableStateOf(false) }
     var discard by rememberSaveable { mutableStateOf(false) }
     fun changeOrder(indices: List<Int>) {
         submitted = false
+        undoOrder = selection
         selection = indices.toIntArray()
         onPageSelectionChange(entryId.takeIf { indices.isNotEmpty() })
     }
     fun leaveSelection() {
+        undoOrder = null
         onPageSelectionChange(null)
         if (startOrganizing) onClose() else selection = null
     }
@@ -123,7 +127,7 @@ internal fun PageOverview(
                                 count = pages.size,
                                 isSelected = if (order == null) index == selected else rank != null,
                                 copyRank = rank,
-                                enabled = enabled && (order == null || status != PageCopyStatus.Unconfirmed),
+                                enabled = enabled && (order == null || !status.awaitingCopy),
                                 onSelectPage = { page ->
                                     if (order == null) onSelect(page) else changeOrder(toggleCopyPage(order, page))
                                 },
@@ -149,7 +153,14 @@ internal fun PageOverview(
                         PageCopyControls(
                             modifier = modifier,
                             order = order,
-                            pageCount = pages.size,
+                            pages = pages,
+                            load = load,
+                            onUndo = undoOrder?.let { previous ->
+                                {
+                                    changeOrder(previous.toList())
+                                    undoOrder = null
+                                }
+                            },
                             target = copyTarget,
                             enabled = enabled && canOrganize && !result.pagePreviewLoading,
                             status = if (!submitted && status == PageCopyStatus.Failed) PageCopyStatus.Idle else status,
@@ -206,7 +217,9 @@ internal fun PageOverview(
 private fun PageCopyControls(
     modifier: Modifier,
     order: List<Int>,
-    pageCount: Int,
+    pages: List<File>,
+    load: suspend (File) -> Bitmap?,
+    onUndo: (() -> Unit)?,
     target: SaveNowTarget?,
     enabled: Boolean,
     status: PageCopyStatus,
@@ -214,6 +227,7 @@ private fun PageCopyControls(
     onResume: () -> Unit,
     onSave: () -> Unit,
 ) {
+    val pageCount = pages.size
     Column(
         modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -222,7 +236,7 @@ private fun PageCopyControls(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            val canEdit = enabled && status != PageCopyStatus.Unconfirmed
+            val canEdit = enabled && !status.awaitingCopy
             val originalOrder = order == (0 until pageCount).toList()
             Text(
                 stringResource(if (originalOrder) R.string.page_copy_same else R.string.page_copy_hint),
@@ -238,14 +252,20 @@ private fun PageCopyControls(
                 TextButton(onClick = { onChange(order.reversed()) }, enabled = canEdit && order.size > 1) {
                     Text(stringResource(R.string.reverse_pages))
                 }
+                if (onUndo != null) {
+                    TextButton(onClick = onUndo, enabled = canEdit) {
+                        Text(stringResource(R.string.undo_drawing))
+                    }
+                }
             }
             if (order.size > 1) {
-                PageOrderPicker(order, canEdit, onChange)
+                PageOrderPicker(order, pages, load, canEdit, onChange)
             }
             val error = when (status) {
                 PageCopyStatus.Failed -> R.string.page_copy_failed
                 PageCopyStatus.Stale -> R.string.page_copy_stale
                 PageCopyStatus.Unconfirmed -> R.string.page_copy_unconfirmed
+                PageCopyStatus.ReopenCopy -> R.string.page_copy_reopen_copy
                 PageCopyStatus.ReopenOriginal -> R.string.page_copy_reopen
                 else -> null
             }
@@ -258,7 +278,7 @@ private fun PageCopyControls(
             }
         }
         val action = when {
-            status == PageCopyStatus.Unconfirmed -> R.string.page_copy_open
+            status.awaitingCopy -> R.string.page_copy_open
             status.needsRecovery || status == PageCopyStatus.Reconnecting -> R.string.page_copy_resume
             status == PageCopyStatus.Saving -> R.string.saving_document
             target == SaveNowTarget.Both -> R.string.page_copy_both
@@ -279,6 +299,8 @@ private fun PageCopyControls(
 @Composable
 private fun PageOrderPicker(
     order: List<Int>,
+    pages: List<File>,
+    load: suspend (File) -> Bitmap?,
     enabled: Boolean,
     onChange: (List<Int>) -> Unit,
 ) {
@@ -342,7 +364,12 @@ private fun PageOrderPicker(
                     selected = index == page,
                     onClick = { focused = index },
                     enabled = enabled,
-                    label = { Text((index + 1).toString()) },
+                    label = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            ResultPageThumbnail(pages[index], load, Modifier.size(30.dp, 40.dp))
+                            Text((index + 1).toString())
+                        }
+                    },
                     modifier = Modifier.widthIn(min = 48.dp).semantics {
                         contentDescription = description
                         stateDescription = rank

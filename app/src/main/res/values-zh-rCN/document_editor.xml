@@ -72,5 +72,6 @@
     <string name="page_copy_failed">无法创建副本。已保留所选页面，请重试。</string>
     <string name="discard_page_selection">放弃所选页面？</string>
     <string name="organize_short">整理</string>
+    <string name="page_copy_reopen_copy">此窗口无法确认副本。请先在当前活动窗口打开副本，再回到此处重试。再次保存前，请先检查最近的扫描。</string>
     <string name="page_copy_unconfirmed">副本可能已存在。请打开副本查看保存结果。已保留所选页面。</string>
 </resources>

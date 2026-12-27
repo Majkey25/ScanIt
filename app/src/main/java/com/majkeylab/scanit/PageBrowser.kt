@@ -8,10 +8,11 @@ internal const val RESULT_ACTION_MIN_HEIGHT_DP = 48
 internal enum class PagePanel { Browse, Organize }
 
 internal enum class PageCopyStatus {
-    Idle, Saving, Failed, Stale, Unconfirmed, Reconnecting, ReopenOriginal;
+    Idle, Saving, Failed, Stale, Unconfirmed, ReopenCopy, Reconnecting, ReopenOriginal;
 
     val busy get() = this == Saving || this == Reconnecting
-    val needsRecovery get() = this == Stale || this == Unconfirmed || this == ReopenOriginal
+    val awaitingCopy get() = this == Unconfirmed || this == ReopenCopy
+    val needsRecovery get() = this == Stale || awaitingCopy || this == ReopenOriginal
 }
 
 internal val SavedScan.canOrganizePages: Boolean

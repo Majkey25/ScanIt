@@ -2192,7 +2192,7 @@ internal fun PageTile(
 }
 
 @Composable
-private fun ResultPageThumbnail(
+internal fun ResultPageThumbnail(
     page: File,
     onLoadThumbnail: suspend (File) -> Bitmap?,
     modifier: Modifier,

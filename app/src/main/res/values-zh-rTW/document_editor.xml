@@ -72,5 +72,6 @@
     <string name="page_copy_failed">無法建立副本。已保留所選頁面，請再試一次。</string>
     <string name="discard_page_selection">放棄所選頁面？</string>
     <string name="organize_short">整理</string>
+    <string name="page_copy_reopen_copy">此視窗無法確認副本。請先在使用中的視窗開啟副本，然後回到此處再試一次。再次儲存前，請先查看最近的掃描。</string>
     <string name="page_copy_unconfirmed">副本可能已存在。請開啟副本查看儲存結果。已保留選取的頁面。</string>
 </resources>

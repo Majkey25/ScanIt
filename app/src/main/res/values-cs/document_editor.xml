@@ -72,5 +72,6 @@
     <string name="page_copy_failed">Kopii se nepodařilo vytvořit. Výběr zůstal zachován. Zkuste to znovu.</string>
     <string name="discard_page_selection">Zahodit výběr stránek?</string>
     <string name="organize_short">Uspořádat</string>
+    <string name="page_copy_reopen_copy">V tomto okně nelze kopii ověřit. Otevřete kopii v aktivním okně a zkuste to tady znovu. Před dalším uložením zkontrolujte poslední skeny.</string>
     <string name="page_copy_unconfirmed">Kopie už může existovat. Otevřete ji a zkontrolujte, co se uložilo. Výběr zůstal zachován.</string>
 </resources>

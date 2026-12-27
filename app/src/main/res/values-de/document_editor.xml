@@ -72,5 +72,6 @@
     <string name="page_copy_failed">Kopie konnte nicht erstellt werden. Deine Auswahl bleibt erhalten. Versuche es erneut.</string>
     <string name="discard_page_selection">Seitenauswahl verwerfen?</string>
     <string name="organize_short">Anordnen</string>
+    <string name="page_copy_reopen_copy">Die Kopie lässt sich hier nicht prüfen. Öffne sie im aktiven Fenster und versuche es hier erneut. Prüfe vor dem erneuten Speichern die letzten Scans.</string>
     <string name="page_copy_unconfirmed">Die Kopie ist möglicherweise schon vorhanden. Öffne sie, um zu prüfen, was gespeichert wurde. Deine Auswahl bleibt hier erhalten.</string>
 </resources>
