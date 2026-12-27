@@ -28,10 +28,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,9 +46,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -84,6 +83,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -116,6 +116,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.expand
@@ -123,6 +124,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -171,6 +173,8 @@ internal fun ScanItApp(
     onLoadResultImageDimensions: suspend (List<File>) -> List<Pair<Int, Int>>? = { null },
     onSelectResultPage: (Int) -> Unit,
     onNavigateBack: () -> Unit,
+    onSavePageCopy: (PageCopyRequest) -> Unit = {},
+    onResumePageCopy: () -> Unit = {},
     onSharePdf: (() -> Unit)? = null,
     onShareImages: (() -> Unit)? = null,
     onPrint: (() -> Unit)? = null,
@@ -375,10 +379,11 @@ internal fun ScanItApp(
                         onOpenFiles = onOpenFiles,
                         onSettings = { showSettings = true },
                     )
-                is ScreenState.Result ->
+                is ScreenState.Result -> key(state.scan.cached.baseName, state.scan.cached.entryId) {
                     ResultScreen(
                         result = state,
                         appTextScalePercent = settings.appAppearance.textScalePercent,
+                        copyTarget = automaticOutputTarget(settings),
                         onNewScan = onScan,
                         onRecent = onRecent,
                         onSettings = {
@@ -415,6 +420,8 @@ internal fun ScanItApp(
                         onStopReadAloud = onStopReadAloud,
                         onRunSystemAction = onRunSystemAction,
                         onSelectPage = onSelectResultPage,
+                        onSavePageCopy = onSavePageCopy,
+                        onResumePageCopy = onResumePageCopy,
                         onLoadThumbnail = onLoadThumbnail,
                         onLoadResultPreview = onLoadResultPreview,
                         onLoadResultImageDimensions = onLoadResultImageDimensions,
@@ -424,6 +431,7 @@ internal fun ScanItApp(
                         },
                         onEditDocument = onOpenDocumentEditor,
                     )
+                }
             }
         }
         documentImportConfirmation?.let { request ->
@@ -538,6 +546,7 @@ private fun FailureScreen(
 private fun ResultScreen(
     result: ScreenState.Result,
     appTextScalePercent: Int,
+    copyTarget: SaveNowTarget?,
     onNewScan: () -> Unit,
     onRecent: () -> Unit,
     onSettings: () -> Unit,
@@ -569,6 +578,8 @@ private fun ResultScreen(
     onStopReadAloud: () -> Unit,
     onRunSystemAction: (DetectedCodeAction) -> Unit,
     onSelectPage: (Int) -> Unit,
+    onSavePageCopy: (PageCopyRequest) -> Unit,
+    onResumePageCopy: () -> Unit,
     onLoadThumbnail: suspend (File) -> Bitmap?,
     onLoadResultPreview: suspend (File, Int) -> Bitmap?,
     onLoadResultImageDimensions: suspend (List<File>) -> List<Pair<Int, Int>>?,
@@ -592,7 +603,7 @@ private fun ResultScreen(
     var showSafeShareScope by rememberSaveable(scan.cached.entryId) { mutableStateOf(false) }
     var showManualRedactionScope by rememberSaveable(scan.cached.entryId) { mutableStateOf(false) }
     var showCleanWhiteboardScope by rememberSaveable(scan.cached.entryId) { mutableStateOf(false) }
-    var showPages by rememberSaveable(scan.cached.entryId, scan.cached.baseName) { mutableStateOf(false) }
+    var pagePanel by rememberSaveable { mutableStateOf<PagePanel?>(null) }
     val cachedImageDimensions by
         produceState<List<Pair<Int, Int>>?>(
             initialValue = null,
@@ -682,10 +693,15 @@ private fun ResultScreen(
             }
             item {
                 if (pageCount > 1 && !result.outputSaveInProgress) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                        TextButton(onClick = { showPages = true }, enabled = actionsEnabled) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        TextButton(onClick = { pagePanel = PagePanel.Browse }, enabled = actionsEnabled) {
                             ActionButtonContent(R.drawable.ic_page_grid, R.string.all_pages)
                             Text("  ·  $pagePosition")
+                        }
+                        if (scan.canOrganizePages) {
+                            TextButton(onClick = { pagePanel = PagePanel.Organize }, enabled = actionsEnabled) {
+                                ActionButtonContent(R.drawable.ic_edit, R.string.organize_short)
+                            }
                         }
                     }
                 } else {
@@ -892,15 +908,18 @@ private fun ResultScreen(
             },
         )
     }
-    if (showPages && pageCount > 1) {
+    if (pagePanel != null && pageCount > 1) {
         PageOverview(
-            pages = scan.cached.pages,
+            result = result,
             selected = selectedPageIndex,
-            enabled = actionsEnabled,
+            startOrganizing = pagePanel == PagePanel.Organize,
+            copyTarget = copyTarget,
             load = onLoadThumbnail,
-            onClose = { showPages = false },
+            onSavePageCopy = onSavePageCopy,
+            onResumePageCopy = onResumePageCopy,
+            onClose = { pagePanel = null },
             onSelect = { index ->
-                showPages = false
+                pagePanel = null
                 onSelectPage(index)
             },
         )
@@ -2074,35 +2093,6 @@ private fun copySensitiveDocumentActionResult(
 }
 
 @Composable
-private fun PageOverview(
-    pages: List<File>,
-    selected: Int,
-    enabled: Boolean,
-    load: suspend (File) -> Bitmap?,
-    onClose: () -> Unit,
-    onSelect: (Int) -> Unit,
-) {
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
-                CompactTopBar(title = stringResource(R.string.all_pages), onBack = onClose)
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(98.dp),
-                    state = rememberLazyGridState(initialFirstVisibleItemIndex = selected),
-                    contentPadding = PaddingValues(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(pages.size, key = { pages[it].path }) { index ->
-                        PageTile(pages[index], index, pages.size, index == selected, enabled, onSelect, load)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ResultPageStrip(
     pages: List<File>,
     selectedPageIndex: Int,
@@ -2124,7 +2114,7 @@ private fun ResultPageStrip(
 }
 
 @Composable
-private fun PageTile(
+internal fun PageTile(
     page: File,
     index: Int,
     count: Int,
@@ -2132,8 +2122,11 @@ private fun PageTile(
     enabled: Boolean,
     onSelectPage: (Int) -> Unit,
     onLoadThumbnail: suspend (File) -> Bitmap?,
+    overview: Boolean = false,
+    copyRank: Int? = null,
 ) {
     val pageDescription = stringResource(R.string.page_position, index + 1, count)
+    val copyPosition = copyRank?.let { stringResource(R.string.page_copy_rank, it) }
     Surface(
         onClick = { onSelectPage(index) },
         enabled = enabled,
@@ -2158,6 +2151,7 @@ private fun PageTile(
             Modifier.semantics(mergeDescendants = true) {
                 contentDescription = pageDescription
                 selected = isSelected
+                if (copyPosition != null) stateDescription = copyPosition
             },
     ) {
         Column(
@@ -2165,8 +2159,30 @@ private fun PageTile(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            ResultPageThumbnail(page, onLoadThumbnail)
-            Text((index + 1).toString(), style = MaterialTheme.typography.labelMedium)
+            ResultPageThumbnail(
+                page, onLoadThumbnail,
+                if (overview) Modifier.fillMaxWidth().aspectRatio(0.78f) else Modifier.width(64.dp).height(84.dp),
+            )
+            Row(
+                modifier = if (overview) Modifier.heightIn(min = 18.dp).clearAndSetSemantics {} else Modifier,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text((index + 1).toString(), style = MaterialTheme.typography.labelMedium)
+                if (copyRank != null) {
+                    Text(
+                        " → $copyRank",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                } else if (overview && isSelected) {
+                    Icon(
+                        painterResource(R.drawable.ic_check),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 4.dp).size(18.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -2175,9 +2191,10 @@ private fun PageTile(
 private fun ResultPageThumbnail(
     page: File,
     onLoadThumbnail: suspend (File) -> Bitmap?,
+    modifier: Modifier,
 ) {
-    val thumbnail by produceState<Bitmap?>(null, page) {
-        value =
+    val preview by produceState(BitmapPreviewState(), page) {
+        val thumbnail =
             try {
                 onLoadThumbnail(page)
             } catch (cancellation: CancellationException) {
@@ -2185,10 +2202,14 @@ private fun ResultPageThumbnail(
             } catch (_: Exception) {
                 null
             }
+        value = BitmapPreviewState(thumbnail, loading = false)
     }
-    if (thumbnail == null) {
+    val thumbnail = preview.bitmap
+    if (preview.loading) {
+        Spacer(modifier)
+    } else if (thumbnail == null) {
         Box(
-            modifier = Modifier.width(64.dp).height(84.dp),
+            modifier = modifier,
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -2198,9 +2219,9 @@ private fun ResultPageThumbnail(
         }
     } else {
         Image(
-            bitmap = requireNotNull(thumbnail).asImageBitmap(),
+            bitmap = thumbnail.asImageBitmap(),
             contentDescription = null,
-            modifier = Modifier.width(64.dp).height(84.dp),
+            modifier = modifier,
             contentScale = ContentScale.Fit,
         )
     }

@@ -296,6 +296,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 onLoadResultPreview = viewModel::loadResultPreview,
                 onLoadResultImageDimensions = viewModel::loadResultImageDimensions,
                 onSelectResultPage = viewModel::selectResultPage,
+                onSavePageCopy = viewModel::savePageCopy,
+                onResumePageCopy = viewModel::resumePageCopy,
                 onNavigateBack = viewModel::navigateBack,
                 onSharePdf = ::shareCurrentPdf,
                 onShareImages = ::shareCurrentImages,

@@ -48,4 +48,26 @@
     <string name="annotation_switch_title">Uložit stránku před přepnutím?</string>
     <string name="annotation_switch_body">Uložte novou kopii s těmito poznámkami a pokračujte na další stránce.</string>
     <string name="annotation_save_continue">Uložit a pokračovat</string>
+    <string name="organize_pages">Uspořádat stránky</string>
+    <string name="page_copy_hint">Klepněte na stránky v pořadí, v jakém je chcete mít v kopii. Dalším klepnutím stránku vyřadíte.</string>
+    <string name="select_all_pages">Vybrat vše</string>
+    <string name="reverse_pages">Obrátit pořadí</string>
+    <string name="clear_page_selection">Zrušit výběr</string>
+    <string name="page_copy_order">Stránka %1$d · v kopii %2$d z %3$d</string>
+    <string name="page_copy_same">Pořadí je stejné jako v originálu. Klepněte dole na číslo a šipkami stránku přesuňte.</string>
+    <string name="page_copy_rank">Pozice v kopii: %1$d</string>
+    <string name="page_move_select">Vybrat stránku %1$d k přesunutí</string>
+    <string name="page_move_earlier">Přesunout stránku %1$d o místo dopředu</string>
+    <string name="page_move_later">Přesunout stránku %1$d o místo dozadu</string>
+    <string name="page_copy_stale">Aktivní může být jiné okno. Výběr zůstal zachován. V úpravách dokumentu můžete pokračovat tady.</string>
+    <string name="page_copy_reopen">Nejdřív v aktivním okně otevřete původní dokument. Tady vám výběr zůstane.</string>
+    <string name="page_copy_resume">Pokračovat tady</string>
+    <string name="page_copy_both">Uložit nové PDF a obrázky</string>
+    <string name="page_copy_pdf">Uložit nové PDF</string>
+    <string name="page_copy_images">Uložit nové obrázky</string>
+    <string name="page_copy_temporary">Vytvořit dočasnou kopii</string>
+    <string name="page_copy_failed">Kopii se nepodařilo vytvořit. Výběr zůstal zachován. Zkuste to znovu.</string>
+    <string name="discard_page_selection">Zahodit výběr stránek?</string>
+    <string name="organize_short">Uspořádat</string>
+    <string name="page_copy_unconfirmed">Kopie už může existovat. Před dalším uložením zkontrolujte poslední dokumenty. Výběr zůstal zachován.</string>
 </resources>

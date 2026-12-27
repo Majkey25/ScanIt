@@ -48,4 +48,26 @@
     <string name="annotation_switch_title">Seite vor dem Wechsel speichern?</string>
     <string name="annotation_switch_body">Speichern Sie eine neue Kopie mit diesen Markierungen und wechseln Sie zur anderen Seite.</string>
     <string name="annotation_save_continue">Speichern und weiter</string>
+    <string name="organize_pages">Seiten anordnen</string>
+    <string name="page_copy_hint">Tippe die Seiten in der gewünschten Reihenfolge für die Kopie an. Tippe erneut, um eine Seite abzuwählen.</string>
+    <string name="select_all_pages">Alle auswählen</string>
+    <string name="reverse_pages">Reihenfolge umkehren</string>
+    <string name="clear_page_selection">Alle abwählen</string>
+    <string name="page_copy_order">Seite %1$d · Position %2$d von %3$d in der Kopie</string>
+    <string name="page_copy_same">Wie im Original. Tippe unten auf eine Zahl und verschiebe die Seite mit den Pfeilen.</string>
+    <string name="page_copy_rank">Position %1$d in der Kopie</string>
+    <string name="page_move_select">Seite %1$d zum Verschieben auswählen</string>
+    <string name="page_move_earlier">Seite %1$d nach vorne verschieben</string>
+    <string name="page_move_later">Seite %1$d nach hinten verschieben</string>
+    <string name="page_copy_stale">Möglicherweise ist ein anderes Fenster aktiv. Deine Auswahl bleibt erhalten. Du kannst dieses Dokument hier weiterbearbeiten.</string>
+    <string name="page_copy_reopen">Öffne zuerst das Original im aktiven Fenster. Deine Auswahl bleibt hier erhalten.</string>
+    <string name="page_copy_resume">Hier fortfahren</string>
+    <string name="page_copy_both">Neue PDF-Datei und Bilder speichern</string>
+    <string name="page_copy_pdf">Neue PDF-Datei speichern</string>
+    <string name="page_copy_images">Neue Bilder speichern</string>
+    <string name="page_copy_temporary">Temporäre Kopie erstellen</string>
+    <string name="page_copy_failed">Kopie konnte nicht erstellt werden. Deine Auswahl bleibt erhalten. Versuche es erneut.</string>
+    <string name="discard_page_selection">Seitenauswahl verwerfen?</string>
+    <string name="organize_short">Anordnen</string>
+    <string name="page_copy_unconfirmed">Die Kopie ist möglicherweise schon vorhanden. Prüfe vor dem erneuten Speichern die letzten Dokumente. Deine Auswahl bleibt erhalten.</string>
 </resources>

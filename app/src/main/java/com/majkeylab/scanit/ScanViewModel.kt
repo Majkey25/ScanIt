@@ -912,7 +912,7 @@ internal class ScanViewModel(
     private val ocrSnapshotOwner = OcrSnapshotOwner()
     private var documentTextExportWriteStarted = false
     private var cleanWhiteboardApplyJob: Job? = null
-    private var manualCleanupApplyJob: Job? = null
+    private var pageEditJob: Job? = null
     private var visualMarkTemplateJob: Job? = null
     private var visualMarkApplyJob: Job? = null
     private var visualMarkScanSource: MarkEditorSource? = visualMarkScanSavedState.activeSource()
@@ -2131,7 +2131,7 @@ internal class ScanViewModel(
                 editor.strokes.isEmpty() ||
                 editor.strokes.any { it.points.size < 3 } ||
                 !isManualCleanupSourceCurrent(editor.source) ||
-                manualCleanupApplyJob?.isActive == true
+                pageEditJob?.isActive == true
         ) {
             return
         }
@@ -2151,30 +2151,113 @@ internal class ScanViewModel(
             current.copy(
                 manualCleanupEditor = editor.copy(applying = true, message = null),
             )
-        manualCleanupApplyJob =
+        launchPageEdit(
+            generation = generation,
+            previewPageIndex = source.pageIndex,
+            create = { cancelled ->
+                storage.createManualCleanupVariant(current.scan.cached, source.pageIndex, editor.strokes, cancelled)
+            },
+            onFailure = {
+                if (isManualCleanupSourceCurrent(source)) {
+                    mutableState.value = current.copy(
+                        manualCleanupEditor = editor.copy(message = UiMessage(R.string.manual_cleanup_failed)),
+                    )
+                }
+            },
+        )
+    }
+
+    fun savePageCopy(request: PageCopyRequest) {
+        val current = mutableState.value as? ScreenState.Result ?: return
+        if (current.resultActionsBlocked || current.pageCopyStatus.needsRecovery ||
+            current.pagePreviewLoading || current.documentActionState != null ||
+            !current.scan.canOrganizePages || !request.matches(current.scan.cached) || pageEditJob?.isActive == true
+        ) return
+        val generation = beginRouteMutation()
+        mutableState.value = current.copy(pageCopyStatus = PageCopyStatus.Saving)
+        launchPageEdit(
+            generation = generation,
+            previewPageIndex = 0,
+            create = { cancelled -> storage.createPageCopy(current.scan.cached, request, cancelled) },
+            onFailure = { status -> mutableState.value = current.copy(pageCopyStatus = status) },
+        )
+    }
+
+    fun resumePageCopy() {
+        val current = mutableState.value as? ScreenState.Result ?: return
+        if (!current.pageCopyStatus.needsRecovery || current.resultActionsBlocked || current.pagePreviewLoading) return
+        val original = current.scan.cached
+        val generation = beginRouteMutation()
+        mutableState.value = current.copy(pageCopyStatus = PageCopyStatus.Reconnecting)
+        pageEditJob = viewModelScope.launch {
+            withCheckpointHandoff(routeMutationMutex) {
+                if (!routeMutationGate.isCurrent(generation)) return@withCheckpointHandoff
+                val resumed = try {
+                    withContext(Dispatchers.IO) {
+                        withActiveResultAuthority {
+                            // A snapshot grants a new lease. Never take it for a different document.
+                            if (settingsStore.activeResultCacheId() != original.baseName) return@withActiveResultAuthority null
+                            val saved = storage.openSavedScan(original.baseName) ?: return@withActiveResultAuthority null
+                            if (!saved.canOrganizePages || saved.cached.entryId != original.entryId ||
+                                saved.cached.pages != original.pages || storage.isProvisionalCacheEntry(saved.cached)
+                            ) return@withActiveResultAuthority null
+                            saved to settingsStore.authoritySnapshot()
+                        }
+                    }
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    null
+                }
+                if (!routeMutationGate.isCurrent(generation)) return@withCheckpointHandoff
+                if (resumed == null) {
+                    mutableState.value = current.copy(pageCopyStatus = PageCopyStatus.ReopenOriginal)
+                } else {
+                    val (saved, snapshot) = resumed
+                    activeResultOwner = snapshot.owner
+                    mutableSettings.value = snapshot.settings
+                    mutableState.value = current.copy(scan = saved, pageCopyStatus = PageCopyStatus.Idle)
+                }
+            }
+        }
+    }
+
+    private fun launchPageEdit(
+        generation: Long,
+        previewPageIndex: Int,
+        create: (isCancelled: () -> Boolean) -> CachedScanBuild,
+        onFailure: (PageCopyStatus) -> Unit,
+    ) {
+        pageEditJob =
             viewModelScope.launch {
                 var candidate: CachedScan? = null
                 var checkpointCommitted = false
                 var thumbnail: Bitmap? = null
                 var pendingThumbnail: Bitmap? = null
                 var warnings: List<UiMessage> = emptyList()
+                suspend fun restoreAfterFailure(status: PageCopyStatus = PageCopyStatus.Failed) {
+                    candidate?.let { discardAppearanceVariantUnlessActive(it) }
+                    routeMutationMutex.withLock {
+                        if (routeMutationGate.isCurrent(generation)) onFailure(status)
+                    }
+                }
                 try {
+                    // Avoid rendering and OCR for a stale window. The commit checks ownership again.
+                    val owner = activeResultOwner
+                    if (owner == null || !withContext(Dispatchers.IO) { settingsStore.ownsActiveResult(owner) }) {
+                        return@launch restoreAfterFailure(PageCopyStatus.Stale)
+                    }
                     val build =
                         withContext(Dispatchers.IO) {
                             val operationContext = currentCoroutineContext()
-                            storage.createManualCleanupVariant(
-                                source = current.scan.cached,
-                                selectedPageIndex = source.pageIndex,
-                                strokes = editor.strokes,
-                                isCancelled = { !operationContext.isActive },
-                            ).also { candidate = it.cached }
+                            create { !operationContext.isActive }.also { candidate = it.cached }
                         }
                     if (!build.pdf.targetMet) warnings = listOf(pdfSizeTargetWarning(build.pdf))
                     thumbnail =
                         withPreviewHandoff(
                             load = {
                                 storage.loadThumbnail(
-                                    build.cached.pages[source.pageIndex],
+                                    build.cached.pages[previewPageIndex],
                                     RESULT_PREVIEW_SIZE,
                                 )
                             },
@@ -2182,9 +2265,8 @@ internal class ScanViewModel(
                         ).also { pendingThumbnail = it }
                     when (persistResultCheckpoint(generation, build.cached.baseName)) {
                         ResultActivation.Applied -> checkpointCommitted = true
-                        ResultActivation.Rejected,
-                        ResultActivation.Stale,
-                        -> return@launch restoreManualCleanupApplyFailure(source, generation, candidate)
+                        ResultActivation.Rejected -> return@launch restoreAfterFailure()
+                        ResultActivation.Stale -> return@launch restoreAfterFailure(PageCopyStatus.Stale)
                     }
                     val saved =
                         withContext(NonCancellable + Dispatchers.IO) {
@@ -2197,7 +2279,7 @@ internal class ScanViewModel(
                                     ScreenState.Result(
                                         scan = saved,
                                         thumbnail = thumbnail,
-                                        selectedPageIndex = source.pageIndex,
+                                        selectedPageIndex = previewPageIndex,
                                     ),
                                 )
                             } finally {
@@ -2212,8 +2294,7 @@ internal class ScanViewModel(
                     throw cancellation
                 } catch (_: Exception) {
                     if (!checkpointCommitted) {
-                        candidate?.let { discardAppearanceVariantUnlessActive(it) }
-                        restoreManualCleanupApplyFailure(source, generation, null)
+                        restoreAfterFailure()
                     } else {
                         val recovered =
                             try {
@@ -2235,7 +2316,7 @@ internal class ScanViewModel(
                                         ScreenState.Result(
                                             scan = recovered,
                                             thumbnail = thumbnail,
-                                            selectedPageIndex = source.pageIndex,
+                                            selectedPageIndex = previewPageIndex,
                                         ),
                                     )
                                 } finally {
@@ -2243,6 +2324,11 @@ internal class ScanViewModel(
                                         pendingThumbnail = null
                                     }
                                 }
+                            } else if (routeMutationGate.isCurrent(generation) &&
+                                (mutableState.value as? ScreenState.Result)?.pageCopyStatus == PageCopyStatus.Saving
+                            ) {
+                                // The checkpoint may already be visible in another window. Keep the selection.
+                                onFailure(PageCopyStatus.Unconfirmed)
                             } else if (routeMutationGate.isCurrent(generation)) {
                                 persistRoute(ROUTE_FAILURE)
                                 mutableState.value =
@@ -2252,7 +2338,7 @@ internal class ScanViewModel(
                     }
                 } finally {
                     pendingThumbnail?.recycle()
-                    manualCleanupApplyJob = null
+                    if (pageEditJob === currentCoroutineContext()[Job]) pageEditJob = null
                 }
             }
     }
@@ -4612,7 +4698,7 @@ internal class ScanViewModel(
             }
         }
         if (!keepManualCleanupEditor) {
-            manualCleanupApplyJob?.cancel()
+            pageEditJob?.cancel()
             val result = mutableState.value as? ScreenState.Result
             if (result?.manualCleanupEditor != null) {
                 mutableState.value = result.copy(manualCleanupEditor = null)
@@ -4759,35 +4845,6 @@ internal class ScanViewModel(
             entryId = current.scan.cached.entryId,
             selectedPageIndex = current.selectedPageIndex,
         ) && current.manualCleanupEditor?.source == source
-    }
-
-    private suspend fun restoreManualCleanupApplyFailure(
-        source: MarkEditorSource,
-        generation: Long,
-        candidate: CachedScan?,
-    ) {
-        candidate?.let { discardAppearanceVariantUnlessActive(it) }
-        routeMutationMutex.withLock {
-            if (!routeMutationGate.isCurrent(generation)) return@withLock
-            val current = mutableState.value as? ScreenState.Result ?: return@withLock
-            val editor = current.manualCleanupEditor ?: return@withLock
-            if (editor.source != source || !source.isCurrent(
-                    current.scan.cached.baseName,
-                    current.scan.cached.entryId,
-                    current.selectedPageIndex,
-                )
-            ) {
-                return@withLock
-            }
-            mutableState.value =
-                current.copy(
-                    manualCleanupEditor =
-                        editor.copy(
-                            applying = false,
-                            message = UiMessage(R.string.manual_cleanup_failed),
-                        ),
-                )
-        }
     }
 
     private suspend fun restoreVisualMarkApplyFailure(

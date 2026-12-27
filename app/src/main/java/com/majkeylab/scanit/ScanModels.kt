@@ -1782,6 +1782,7 @@ internal sealed interface ScreenState {
         val documentActionState: DocumentActionState? = null,
         val safeShareState: SafeShareState? = null,
         val safeShareScope: SafeShareScope? = null,
+        val pageCopyStatus: PageCopyStatus = PageCopyStatus.Idle,
     ) : ScreenState
 
     data class Recent(
@@ -1796,6 +1797,7 @@ internal sealed interface ScreenState {
 internal val ScreenState.Result.resultActionsBlocked: Boolean
     get() =
         outputSaveInProgress ||
+            pageCopyStatus.busy ||
             outputChangeInProgress ||
             imageSharePreparationInProgress ||
             documentActionState is DocumentActionState.Processing ||

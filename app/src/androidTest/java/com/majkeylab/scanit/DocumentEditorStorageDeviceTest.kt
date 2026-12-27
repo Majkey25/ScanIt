@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.graphics.pdf.PdfRenderer
+import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.core.content.FileProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -29,6 +30,96 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DocumentEditorStorageDeviceTest {
+    @Test
+    fun extractingThreeThenOnePreservesOrderInImagesOcrAndRenderedPdf() = withFixture { context, root ->
+        val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
+        val inputs = colors.mapIndexed { index, color ->
+            val file = File(root, "page-$index.jpg")
+            val bitmap = Bitmap.createBitmap(160, 200, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(color)
+                file.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it)) }
+            } finally {
+                bitmap.recycle()
+            }
+            Uri.fromFile(file)
+        }
+        val recognized = mutableListOf<ByteArray>()
+        val storage = ScanStorage(context, recognizeWords = { pages, _ ->
+            recognized.addAll(pages.map(File::readBytes))
+            emptyList()
+        })
+        val original = storage.activateProvisionalCacheEntry(
+            storage.cacheScan(inputs, googleScannerAppearanceSettings(), PdfSizeTarget.Original).cached,
+        )
+        val before = (original.pages + original.sourcePages + original.pdf).associateWith(File::readBytes)
+        recognized.clear()
+        val request = PageCopyRequest(original.baseName, checkNotNull(original.entryId), listOf(2, 0))
+        val copy = storage.activateCheckpointProvisional(storage.createPageCopy(original, request).cached)
+        assertEquals(2, recognized.size)
+        assertEquals(2, copy.pages.size)
+        assertEquals(2, copy.sourcePages.size)
+        ParcelFileDescriptor.open(copy.pdf, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+            PdfRenderer(descriptor).use { pdf ->
+                assertEquals(2, pdf.pageCount)
+                listOf(2, 0).forEachIndexed { index, source ->
+                    val expected = before.getValue(original.pages[source])
+                    assertArrayEquals(expected, recognized[index])
+                    assertArrayEquals(expected, copy.sourcePages[index].readBytes())
+                    assertArrayEquals(expected, copy.pages[index].readBytes())
+                    pdf.openPage(index).use { page ->
+                        val rendered = Bitmap.createBitmap(160, 200, Bitmap.Config.ARGB_8888)
+                        try {
+                            page.render(rendered, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            assertColor(colors[source], rendered.getPixel(80, 100))
+                        } finally {
+                            rendered.recycle()
+                        }
+                    }
+                }
+            }
+        }
+        before.forEach { (file, bytes) -> assertArrayEquals(file.name, bytes, file.readBytes()) }
+    }
+
+    @Test
+    fun extractingOnePageUsesOnlyItsVisiblePixelsForThePdfAndTextLayer() = withFixture { context, root ->
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = File(root, "selection.pdf").also(::writeTwoPagePdf)
+        val uri = FileProvider.getUriForFile(base, "${base.packageName}.fileprovider", original)
+        val storage = ScanStorage(context)
+        val imported = storage.activateProvisionalCacheEntry(
+            withImportedDocumentPages(context, listOf(uri), DocumentImportAction.Open) { pages ->
+                storage.cacheScan(pages, googleScannerAppearanceSettings(), PdfSizeTarget.Original).cached
+            },
+        )
+        val appearance = googleScannerAppearanceSettings().copy(colorMode = ScanColorMode.Grayscale, grayscaleIntensity = 100)
+        val parent = storage.activateCheckpointProvisional(
+            storage.createAppearanceVariant(imported, appearance, PdfSizeTarget.Original).cached,
+        )
+        val visible = parent.pages.last().readBytes()
+        assertFalse(visible.contentEquals(parent.sourcePages.last().readBytes()))
+        val recognized = mutableListOf<ByteArray>()
+        val editor = ScanStorage(context, recognizeWords = { pages, _ ->
+            recognized.addAll(pages.map(File::readBytes))
+            emptyList()
+        })
+        val request = PageCopyRequest(parent.baseName, checkNotNull(parent.entryId), listOf(1))
+        val copy = editor.activateCheckpointProvisional(editor.createPageCopy(parent, request).cached)
+        assertArrayEquals(visible, recognized.single())
+        assertArrayEquals(visible, copy.sourcePages.single().readBytes())
+        assertArrayEquals(visible, copy.pages.single().readBytes())
+        assertEquals(parent.entryId, editor.openCachedScan(parent.baseName)?.entryId)
+        ParcelFileDescriptor.open(copy.pdf, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+            PdfRenderer(descriptor).use { pdf ->
+                assertEquals(1, pdf.pageCount)
+                pdf.openPage(0).use { page ->
+                    assertTrue("The selected second page is landscape", page.width > page.height)
+                }
+            }
+        }
+    }
+
     @Test
     fun importedPdfEditsKeepColorsVisiblePagesAndParentThroughActivationAndExport() = withFixture { context, root ->
         val base = InstrumentationRegistry.getInstrumentation().targetContext

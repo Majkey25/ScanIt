@@ -34,6 +34,96 @@ import org.junit.Test
 
 class DocumentEditorViewModelDeviceTest {
     @Test(timeout = 30_000)
+    fun stalePageCopyCanResumeOnlyOnTheOriginalAndRequiresAnotherSave() = runBlocking {
+        withFixture { fixture ->
+            val original = fixture.first
+            fixture.settings.save(fixture.settings.load().copy(searchablePdf = false))
+            val viewModel = fixture.restore(original)
+            val request = PageCopyRequest(original.baseName, checkNotNull(original.entryId), listOf(1))
+            val other = fixture.settings.authoritySnapshot().owner
+            act(viewModel) { viewModel.savePageCopy(request) }
+            assertEquals(PageCopyStatus.Stale, result(viewModel).pageCopyStatus)
+            assertTrue(fixture.settings.ownsActiveResult(other))
+            assertEquals(AuthorityMutationResult.Applied, fixture.settings.saveActiveResult(fixture.second.baseName, other))
+            val newer = other.withCheckpoint(ActiveResultCheckpoint(fixture.second.baseName))
+            act(viewModel) { viewModel.savePageCopy(request) }
+            assertEquals(PageCopyStatus.Stale, result(viewModel).pageCopyStatus)
+            act(viewModel) { viewModel.resumePageCopy() }
+            assertEquals(PageCopyStatus.ReopenOriginal, result(viewModel).pageCopyStatus)
+            assertTrue(fixture.settings.ownsActiveResult(newer))
+            assertEquals(fixture.second.baseName, fixture.settings.activeResultCacheId())
+            assertEquals(AuthorityMutationResult.Applied, fixture.settings.saveActiveResult(original.baseName, newer))
+            act(viewModel) { viewModel.resumePageCopy() }
+            assertEquals(PageCopyStatus.Idle, result(viewModel).pageCopyStatus)
+            assertEquals(original.entryId, result(viewModel).scan.cached.entryId)
+            assertEquals(original.baseName, fixture.settings.activeResultCacheId())
+            act(viewModel) { viewModel.savePageCopy(request) }
+            val copy = result(viewModel).scan.cached
+            assertEquals(original.entryId, copy.parentEntryId)
+            assertArrayEquals(original.pages[1].readBytes(), copy.pages.single().readBytes())
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun incompleteSelectionKeepsOriginalActiveAndAllowsRetry() = runBlocking {
+        withFixture { fixture ->
+            val original = fixture.first
+            fixture.settings.save(fixture.settings.load().copy(searchablePdf = false))
+            val viewModel = fixture.restore(original)
+            val request = PageCopyRequest(original.baseName, checkNotNull(original.entryId), listOf(1))
+            val page = original.pages[1]
+            val bytes = page.readBytes()
+            try {
+                page.writeBytes(byteArrayOf())
+                act(viewModel) { viewModel.savePageCopy(request) }
+            } finally {
+                page.writeBytes(bytes)
+            }
+            val failed = result(viewModel)
+            assertEquals(PageCopyStatus.Failed, failed.pageCopyStatus)
+            assertFalse(failed.resultActionsBlocked)
+            assertEquals(original.baseName, fixture.settings.activeResultCacheId())
+            assertEquals(original.entryId, failed.scan.cached.entryId)
+            act(viewModel) { viewModel.savePageCopy(request) }
+            val copy = result(viewModel).scan.cached
+            assertEquals(original.entryId, copy.parentEntryId)
+            assertArrayEquals(bytes, copy.pages.single().readBytes())
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun pageCopyRejectsStaleAndRepeatedRequestsAndKeepsTheOriginal() = runBlocking {
+        withFixture { fixture ->
+            val original = fixture.first
+            fixture.settings.save(fixture.settings.load().copy(searchablePdf = false))
+            val viewModel = fixture.restore(original, selectedPageIndex = 1)
+            val before = (original.pages + original.sourcePages + original.pdf).associateWith(File::readBytes)
+            val request = PageCopyRequest(original.baseName, checkNotNull(original.entryId), listOf(1, 0))
+            act(viewModel) {
+                viewModel.savePageCopy(PageCopyRequest(original.baseName, "stale", listOf(1)))
+                assertEquals(PageCopyStatus.Idle, result(viewModel).pageCopyStatus)
+                viewModel.savePageCopy(request)
+                assertTrue(result(viewModel).resultActionsBlocked)
+                viewModel.savePageCopy(request)
+            }
+            val updated = result(viewModel)
+            val copy = updated.scan.cached
+            assertFalse(updated.resultActionsBlocked)
+            assertEquals(0, updated.selectedPageIndex)
+            assertNotEquals(original.entryId, copy.entryId)
+            assertEquals(original.entryId, copy.parentEntryId)
+            assertEquals(copy.baseName, fixture.settings.activeResultCacheId())
+            assertEquals(2, copy.pages.size)
+            assertArrayEquals(before.getValue(original.pages[1]), copy.pages[0].readBytes())
+            assertArrayEquals(before.getValue(original.pages[0]), copy.pages[1].readBytes())
+            assertNull(updated.scan.savedPdf)
+            assertTrue(updated.scan.savedImages.isEmpty())
+            assertEquals(original.entryId, fixture.storage.openCachedScan(original.baseName)?.entryId)
+            before.forEach { (file, bytes) -> assertArrayEquals(file.name, bytes, file.readBytes()) }
+        }
+    }
+
+    @Test(timeout = 30_000)
     fun closingBeforeDraftLoadingFinishesCannotDiscardUnseenAnnotations() = runBlocking {
         withFixture { fixture ->
             val viewModel = fixture.restore(fixture.first)

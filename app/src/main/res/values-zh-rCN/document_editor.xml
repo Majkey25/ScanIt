@@ -48,4 +48,26 @@
     <string name="annotation_switch_title">切换前保存此页？</string>
     <string name="annotation_switch_body">保存包含这些批注的新副本，然后切换到另一页。</string>
     <string name="annotation_save_continue">保存并继续</string>
+    <string name="organize_pages">整理页面</string>
+    <string name="page_copy_hint">按副本中的所需顺序点按页面。再次点按即可取消选择。</string>
+    <string name="select_all_pages">全选</string>
+    <string name="reverse_pages">倒序</string>
+    <string name="clear_page_selection">取消全选</string>
+    <string name="page_copy_order">第 %1$d 页 · 副本中第 %2$d 页，共 %3$d 页</string>
+    <string name="page_copy_same">顺序与原件相同。点按下方页码，然后用箭头移动页面。</string>
+    <string name="page_copy_rank">副本中的第 %1$d 页</string>
+    <string name="page_move_select">选择要移动的第 %1$d 页</string>
+    <string name="page_move_earlier">将第 %1$d 页前移一位</string>
+    <string name="page_move_later">将第 %1$d 页后移一位</string>
+    <string name="page_copy_stale">另一个窗口可能处于活动状态。已保留所选页面，你可以在此处继续编辑此文档。</string>
+    <string name="page_copy_reopen">请先在当前活动窗口中打开原件。此处会保留所选页面。</string>
+    <string name="page_copy_resume">在此处继续</string>
+    <string name="page_copy_both">保存新的 PDF 和图片</string>
+    <string name="page_copy_pdf">保存新的 PDF</string>
+    <string name="page_copy_images">保存新图片</string>
+    <string name="page_copy_temporary">创建临时副本</string>
+    <string name="page_copy_failed">无法创建副本。已保留所选页面，请重试。</string>
+    <string name="discard_page_selection">放弃所选页面？</string>
+    <string name="organize_short">整理</string>
+    <string name="page_copy_unconfirmed">副本可能已存在。再次保存前，请检查最近的文档。已保留所选页面。</string>
 </resources>
