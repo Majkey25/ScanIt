@@ -282,6 +282,7 @@
     <string name="contact_candidates">联系人候选项</string>
     <string name="search_document">搜索文档</string>
     <string name="no_matches_found">未找到匹配项。</string>
+    <string name="match_without_accents">扫描中的相似文字：%1$s</string>
     <string name="match_page">匹配项 %1$d — 第 %2$d 页</string>
     <string name="read_aloud_ready">文本已准备。只有点按“播放”后才会开始。</string>
     <string name="read_aloud_ready_truncated">文本的第一部分已准备。播放上限为 4,000 个字符。</string>

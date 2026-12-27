@@ -283,6 +283,7 @@
     <string name="contact_candidates">Kontaktkandidaten</string>
     <string name="search_document">Dokument durchsuchen</string>
     <string name="no_matches_found">Keine Treffer gefunden.</string>
+    <string name="match_without_accents">Ähnliche Schreibweise im Scan: %1$s</string>
     <string name="match_page">Treffer %1$d — Seite %2$d</string>
     <string name="read_aloud_ready">Der Text ist bereit. Die Wiedergabe startet erst nach Tippen auf Wiedergabe.</string>
     <string name="read_aloud_ready_truncated">Der erste Teil des Textes ist bereit. Die Wiedergabe ist auf 4.000 Zeichen begrenzt.</string>

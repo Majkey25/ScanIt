@@ -1138,6 +1138,7 @@ internal data class TextMatch(
     val page: Int,
     val start: Int,
     val endExclusive: Int,
+    val alternativeSpelling: String? = null,
 ) {
     init {
         require(page in 0 until MAX_SCAN_PAGES) { "Text match page is invalid" }

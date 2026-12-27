@@ -151,13 +151,40 @@ internal fun findText(
     require(query.length in 1..MAX_FIND_QUERY_CHARACTERS && strictUtf8Bytes(query) != null) {
         "Find query is invalid"
     }
+    val exact = searchPages(snapshot, query, ignoreAccents = false)
+    if (exact.isNotEmpty() || query.none { it.isLetter() }) return exact
+    return searchPages(snapshot, query.withoutLatinAccents(), ignoreAccents = true)
+}
+
+// Fold only single Latin letters. TextMatch offsets still refer to the unmodified OCR text.
+private val latinBase by lazy {
+    CharArray(0x0250) { code ->
+        val letter = code.toChar()
+        if (code < 0x00C0) letter else {
+            val parts = java.text.Normalizer.normalize(letter.toString(), java.text.Normalizer.Form.NFD)
+            parts.first().takeIf { it in 'a'..'z' || it in 'A'..'Z' } ?: letter
+        }
+    }
+}
+
+private fun String.withoutLatinAccents(): String {
+    if (none { it.code in 0x00C0 until 0x0250 }) return this
+    val table = latinBase
+    return buildString(length) {
+        for (c in this@withoutLatinAccents) append(table.getOrNull(c.code) ?: c)
+    }
+}
+
+private fun searchPages(snapshot: DocumentOcrSnapshot, query: String, ignoreAccents: Boolean): List<TextMatch> {
     val matches = ArrayList<TextMatch>()
-    for ((page, text) in snapshot.pageTexts.withIndex()) {
+    for ((page, original) in snapshot.pageTexts.withIndex()) {
+        val text = if (ignoreAccents) original.withoutLatinAccents() else original
         var start = 0
         while (start <= text.length - query.length && matches.size < MAX_TEXT_MATCHES) {
             val match = text.indexOf(query, start, ignoreCase = true)
             if (match < 0) break
-            matches += TextMatch(page, match, match + query.length)
+            val end = match + query.length
+            matches += TextMatch(page, match, end, if (ignoreAccents) original.substring(match, end) else null)
             start = match + 1
         }
         if (matches.size == MAX_TEXT_MATCHES) break

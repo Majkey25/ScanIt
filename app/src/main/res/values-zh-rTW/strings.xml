@@ -285,6 +285,7 @@
     <string name="contact_candidates">聯絡人候選項目</string>
     <string name="search_document">搜尋文件</string>
     <string name="no_matches_found">找不到符合項目。</string>
+    <string name="match_without_accents">掃描中的相似文字：%1$s</string>
     <string name="match_page">符合項目 %1$d — 第 %2$d 頁</string>
     <string name="read_aloud_ready">文字已準備好，按一下「播放」後才會開始播放。</string>
     <string name="read_aloud_ready_truncated">文字的第一部分已準備好，播放上限為 4,000 個字元。</string>

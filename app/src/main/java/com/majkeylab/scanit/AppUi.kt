@@ -1506,7 +1506,7 @@ private fun DocumentActionPickerRow(
 }
 
 @Composable
-private fun DocumentActionStateDialog(
+internal fun DocumentActionStateDialog(
     state: DocumentActionState,
     onDismiss: () -> Unit,
     onExportText: () -> Unit,
@@ -1769,14 +1769,15 @@ private fun DocumentActionStateDialog(
                                             modifier =
                                                 Modifier.fillMaxWidth().heightIn(min = 56.dp),
                                         ) {
-                                            Text(
-                                                stringResource(
-                                                    R.string.match_page,
-                                                    index + 1,
-                                                    match.page + 1,
-                                                ),
-                                                modifier = Modifier.padding(16.dp),
-                                            )
+                                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text(stringResource(R.string.match_page, index + 1, match.page + 1))
+                                                match.alternativeSpelling?.let { spelling ->
+                                                    Text(
+                                                        stringResource(R.string.match_without_accents, spelling),
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

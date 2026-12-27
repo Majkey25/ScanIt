@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -174,6 +176,34 @@ class PageOverviewDeviceTest {
         compose.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
         button(R.string.annotation_keep_editing).performClick()
         button(R.string.page_copy_temporary).assertIsEnabled()
+    }
+
+    @Test
+    fun searchStillFindsTheOriginalWhenOcrDropsAnAccent() {
+        val snapshot = DocumentOcrSnapshot(listOf("Příliš žlutoučký kůň"), emptyList(), false)
+        val query = "žluťoučký"
+        var selected: TextMatch? = null
+        compose.setContent {
+            ScanItTheme(AppAppearanceSettings()) {
+                DocumentActionStateDialog(
+                    state = DocumentActionState.Completed(
+                        DocumentActionOutput.FindReady(OcrScript.Latin), action = DocumentAction.FindText,
+                    ),
+                    onDismiss = {}, onExportText = {}, onFindText = { findText(snapshot, it) },
+                    onSelectMatch = { selected = it }, onReadAloud = {}, onStopReadAloud = {},
+                    onRunSystemAction = {}, onApplyWhiteboard = {},
+                )
+            }
+        }
+        compose.onNode(hasSetTextAction()).performTextReplacement(query)
+        compose.waitForIdle()
+        capture("find")
+        val label = context.getString(R.string.match_without_accents, "žlutoučký")
+        compose.onNodeWithText(label).performScrollTo().assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            val hit = requireNotNull(selected)
+            assertEquals("žlutoučký", snapshot.pageTexts[hit.page].substring(hit.start, hit.endExclusive))
+        }
     }
 
     private fun sample(index: Int): Bitmap {
