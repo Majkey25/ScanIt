@@ -1,5 +1,9 @@
 # Changelog
 
+## [3.5.0] - 2026-12-27
+
+* Reorder pages with thumbnails, undo a move and save a separate copy. Search shows exact matches first and can also find similar spellings when text recognition misses an accent.
+
 ## [3.4.2] - 2026-12-26
 
 * SeliaScan is now ScanGlint. Your drafts, export history and settings stay in place. You can still scan straight into the sheet music library.
