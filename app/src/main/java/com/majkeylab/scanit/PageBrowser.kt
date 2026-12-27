@@ -5,6 +5,48 @@ import androidx.compose.ui.unit.IntSize
 
 internal const val RESULT_ACTION_MIN_HEIGHT_DP = 48
 
+internal enum class PagePanel { Browse, Organize }
+
+internal enum class PageCopyStatus {
+    Idle, Saving, Failed, Stale, Unconfirmed, ReopenCopy, Reconnecting, ReopenOriginal;
+
+    val busy get() = this == Saving || this == Reconnecting
+    val awaitingCopy get() = this == Unconfirmed || this == ReopenCopy
+    val needsRecovery get() = this == Stale || awaitingCopy || this == ReopenOriginal
+}
+
+internal val SavedScan.canOrganizePages: Boolean
+    get() = outputMetadataValid && cached.entryId != null && cached.pages.size in 2..MAX_SCAN_PAGES
+
+internal fun toggleCopyPage(order: List<Int>, index: Int): List<Int> =
+    if (index in order) order - index else order + index
+
+internal fun moveCopyPage(order: List<Int>, page: Int, step: Int): List<Int> {
+    if (step != -1 && step != 1) return order
+    return moveCopyPageTo(order, page, order.indexOf(page) + step)
+}
+
+internal fun moveCopyPageTo(order: List<Int>, page: Int, destination: Int): List<Int> {
+    val from = order.indexOf(page)
+    if (from < 0 || destination !in order.indices || destination == from) return order
+    return order.toMutableList().apply { add(destination, removeAt(from)) }
+}
+
+internal fun canCopyPageOrder(order: List<Int>, pageCount: Int): Boolean =
+    pageCount in 2..MAX_SCAN_PAGES &&
+        order.size in 1..pageCount &&
+        order.all { it in 0 until pageCount } &&
+        order.distinct().size == order.size &&
+        order != (0 until pageCount).toList()
+
+internal class PageCopyRequest(val cacheId: String, val entryId: String, order: List<Int>) {
+    val order = order.toList()
+
+    fun matches(source: CachedScan): Boolean =
+        cacheId == source.baseName && entryId == source.entryId &&
+            canCopyPageOrder(order, source.pages.size)
+}
+
 internal fun appearanceEditorUsesSplitLayout(widthPx: Int, heightPx: Int): Boolean =
     widthPx > heightPx
 

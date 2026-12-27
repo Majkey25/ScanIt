@@ -152,17 +152,54 @@ internal fun findText(
         "Find query is invalid"
     }
     val matches = ArrayList<TextMatch>()
-    for ((page, text) in snapshot.pageTexts.withIndex()) {
+    searchPages(snapshot, query, matches, ignoreAccents = false)
+    // An exact hit on one page must not hide a different scanned spelling on another.
+    if (matches.size < MAX_TEXT_MATCHES && query.any { it.isLetter() }) {
+        searchPages(snapshot, query, matches, ignoreAccents = true)
+    }
+    return matches
+}
+
+// Fold only single Latin letters. TextMatch offsets still refer to the unmodified OCR text.
+private val latinBase by lazy {
+    CharArray(0x0250) { code ->
+        val letter = code.toChar()
+        if (code < 0x00C0) letter else {
+            val parts = java.text.Normalizer.normalize(letter.toString(), java.text.Normalizer.Form.NFD)
+            parts.first().takeIf { it in 'a'..'z' || it in 'A'..'Z' } ?: letter
+        }
+    }
+}
+
+private fun String.withoutLatinAccents(): String {
+    if (none { it.code in 0x00C0 until 0x0250 }) return this
+    val table = latinBase
+    return buildString(length) {
+        for (c in this@withoutLatinAccents) append(table.getOrNull(c.code) ?: c)
+    }
+}
+
+private fun searchPages(
+    snapshot: DocumentOcrSnapshot,
+    query: String,
+    matches: MutableList<TextMatch>,
+    ignoreAccents: Boolean,
+) {
+    val needle = if (ignoreAccents) query.withoutLatinAccents() else query
+    for ((page, original) in snapshot.pageTexts.withIndex()) {
+        val text = if (ignoreAccents) original.withoutLatinAccents() else original
+        if (ignoreAccents && text === original && needle === query) continue
         var start = 0
         while (start <= text.length - query.length && matches.size < MAX_TEXT_MATCHES) {
-            val match = text.indexOf(query, start, ignoreCase = true)
+            val match = text.indexOf(needle, start, ignoreCase = true)
             if (match < 0) break
-            matches += TextMatch(page, match, match + query.length)
             start = match + 1
+            if (ignoreAccents && original.regionMatches(match, query, 0, query.length, ignoreCase = true)) continue
+            val end = match + query.length
+            matches += TextMatch(page, match, end, if (ignoreAccents) original.substring(match, end) else null)
         }
         if (matches.size == MAX_TEXT_MATCHES) break
     }
-    return matches
 }
 
 internal fun validatedSpeechText(value: String): String? {

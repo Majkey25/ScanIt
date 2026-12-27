@@ -71,7 +71,9 @@ internal data class PendingAutomaticSave(
     val cacheId: String,
     val entryId: String,
     val target: SaveNowTarget,
-)
+) {
+    fun encode() = "$target:$entryId:$cacheId"
+}
 
 internal data class ActiveResultCheckpoint(
     val cacheId: String,
@@ -444,20 +446,27 @@ internal class SettingsStore(
     internal fun saveActiveResult(
         cacheId: String,
         expectedOwner: ActiveResultOwner,
+        pendingSave: PendingAutomaticSave? = null,
     ): AuthorityMutationResult =
         withActiveResultAuthority {
             if (!ownerMatchesLocked(expectedOwner)) {
                 return@withActiveResultAuthority AuthorityMutationResult.Stale
             }
             val encoded = encodeActiveResultCheckpoint(cacheId)
-            val stored =
-                preferences.edit().putString(KEY_ACTIVE_RESULT_CHECKPOINT, encoded).commit()
+            // The copy and its export must survive a process stop at the same commit boundary.
+            if (pendingSave != null) {
+                require(pendingSave.cacheId == cacheId && isCanonicalUuid(pendingSave.entryId))
+                if (pendingAutomaticSave() != null) throw IOException("Another export is pending")
+            }
+            val editor = preferences.edit().putString(KEY_ACTIVE_RESULT_CHECKPOINT, encoded)
+            if (pendingSave != null) editor.putString(KEY_PENDING_AUTOMATIC_SAVE, pendingSave.encode())
+            val stored = editor.commit()
             val verified =
                 readPreferenceOrDefault<String?>(null) {
                     preferences.getString(KEY_ACTIVE_RESULT_CHECKPOINT, null)
                 } == encoded
-            if (!stored || !verified) {
-                restoreActiveResultCheckpointInMemory(expectedOwner.checkpoint)
+            if (!stored || !verified || pendingSave != null && pendingAutomaticSave() != pendingSave) {
+                restoreActiveResultCheckpointInMemory(expectedOwner.checkpoint, clearPendingSave = pendingSave != null)
                 throw IOException("Active result could not be stored")
             }
             AuthorityMutationResult.Applied
@@ -484,8 +493,10 @@ internal class SettingsStore(
 
     private fun restoreActiveResultCheckpointInMemory(
         checkpoint: ActiveResultCheckpoint?,
+        clearPendingSave: Boolean = false,
     ) {
         preferences.edit().apply {
+            if (clearPendingSave) remove(KEY_PENDING_AUTOMATIC_SAVE)
             if (checkpoint == null) {
                 remove(KEY_ACTIVE_RESULT_CHECKPOINT)
             } else {
@@ -603,8 +614,9 @@ internal class SettingsStore(
 
     /** Best effort. The save itself follows right away, so a failed write must not stop it. */
     internal fun rememberAutomaticSave(pending: PendingAutomaticSave) {
-        val value = "${pending.target.name}:${pending.entryId}:${pending.cacheId}"
-        preferences.edit().putString(KEY_PENDING_AUTOMATIC_SAVE, value).commit()
+        withActiveResultAuthority {
+            preferences.edit().putString(KEY_PENDING_AUTOMATIC_SAVE, pending.encode()).commit()
+        }
     }
 
     internal fun pendingAutomaticSave(): PendingAutomaticSave? {
@@ -618,8 +630,10 @@ internal class SettingsStore(
     }
 
     internal fun forgetAutomaticSave(cacheId: String) {
-        if (pendingAutomaticSave()?.cacheId == cacheId) {
-            preferences.edit().remove(KEY_PENDING_AUTOMATIC_SAVE).commit()
+        withActiveResultAuthority {
+            if (pendingAutomaticSave()?.cacheId == cacheId) {
+                preferences.edit().remove(KEY_PENDING_AUTOMATIC_SAVE).commit()
+            }
         }
     }
 

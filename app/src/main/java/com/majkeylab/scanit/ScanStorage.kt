@@ -2469,30 +2469,51 @@ internal class ScanStorage(
         mark: Bitmap?,
         placement: MarkPlacement,
         isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted },
-    ): CachedScanBuild = storageTransactionLock.withLock {
-        requireCurrentOutputMetadata(source)
+    ): CachedScanBuild = createEditedCopy(source, isCancelled) { workDirectory, baseName ->
         require(source.entryId != null && selectedPageIndex in source.pages.indices) {
             "Annotation source is unavailable"
         }
         validatePageAnnotations(annotations)
         require(annotations.isNotEmpty() || mark != null) { "No annotations to apply" }
+        writeMarkedSourcePages(
+            sourcePages = source.pages,
+            workDirectory = workDirectory,
+            derivedBaseName = baseName,
+            selectedPageIndex = selectedPageIndex,
+            isCancelled = isCancelled,
+            renderSelectedPage = { input, output ->
+                renderMarkedSourceJpeg(input, output, mark, placement, isCancelled, annotations)
+            },
+        )
+    }
+
+    fun createPageCopy(
+        source: CachedScan,
+        request: PageCopyRequest,
+        isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted },
+    ): CachedScanBuild = createEditedCopy(source, isCancelled) { workDirectory, baseName ->
+        require(request.matches(source)) { "Invalid page selection" }
+        request.order.mapIndexed { position, index ->
+            File(workDirectory, scanSourcePageFileName(baseName, position + 1)).also {
+                copyDerivedSourcePage(source.pages[index], it, isCancelled)
+            }
+        }
+    }
+
+    private fun createEditedCopy(
+        source: CachedScan,
+        isCancelled: () -> Boolean,
+        writeSources: (File, String) -> List<File>,
+    ): CachedScanBuild = storageTransactionLock.withLock {
+        requireCurrentOutputMetadata(source)
         val shareRoot = ensureShareRoot(shareCacheRoot())
         val baseName = recentScanCache.nextDerivedCacheId(source.lineageCacheId, "edit")
         val workDirectory = File(shareRoot, ".pending-create-${UUID.randomUUID()}")
         if (!workDirectory.mkdir()) throw IOException("Pending editor cache directory could not be created")
         try {
-            // Freeze the visible pages so scan filters cannot recolor newly added ink.
+            // Freeze visible pixels so later filters cannot reveal earlier content or recolor ink.
             val appearanceSettings = googleScannerAppearanceSettings()
-            val sources = writeMarkedSourcePages(
-                sourcePages = source.pages,
-                workDirectory = workDirectory,
-                derivedBaseName = baseName,
-                selectedPageIndex = selectedPageIndex,
-                isCancelled = isCancelled,
-                renderSelectedPage = { input, output ->
-                    renderMarkedSourceJpeg(input, output, mark, placement, isCancelled, annotations)
-                },
-            )
+            val sources = writeSources(workDirectory, baseName)
             val pages = mapPages(sources.size) { index ->
                 if (isCancelled()) throw CancellationException("Document editing cancelled")
                 File(workDirectory, scanPageFileName(baseName, index + 1)).also {

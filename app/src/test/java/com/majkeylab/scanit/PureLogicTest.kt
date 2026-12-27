@@ -893,10 +893,10 @@ class PureLogicTest {
         val buildTool = File(repository, "tools/build.ps1").readText()
         val wrapper = File(repository, "gradle/wrapper/gradle-wrapper.properties").readText()
 
-        assertTrue(build.contains("versionCode = 72"))
-        assertTrue(build.contains("versionName = \"3.4.2\""))
-        assertTrue(verifier.contains("\$expectedVersionCode = \"72\""))
-        assertTrue(verifier.contains("\$expectedVersionName = \"3.4.2\""))
+        assertTrue(build.contains("versionCode = 73"))
+        assertTrue(build.contains("versionName = \"3.5.0\""))
+        assertTrue(verifier.contains("\$expectedVersionCode = \"73\""))
+        assertTrue(verifier.contains("\$expectedVersionName = \"3.5.0\""))
         assertTrue(rootBuild.contains("version \"9.5.1\""))
         assertTrue(wrapper.contains("gradle-9.9.3-bin.zip"))
         assertTrue(wrapper.contains("4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b"))
@@ -1838,6 +1838,34 @@ class PureLogicTest {
         assertEquals(25, values["appearance_light_text_intensity"])
         assertEquals(85, values["appearance_whiteboard_intensity"])
         assertEquals("10_mb", values["pdf_size_target"])
+    }
+
+    @Test
+    fun pageCopyCheckpointCommitsTogetherWithTheExactExportOrNeither() {
+        val pending = PendingAutomaticSave(CACHE_ID, ENTRY_ID, SaveNowTarget.Both)
+        for (success in listOf(true, false)) {
+            var commits = 0
+            val (preferences, _) = inMemoryPreferences(commitResults = listOf(success)) { _, values ->
+                commits++
+                assertEquals(encodeActiveResultCheckpoint(CACHE_ID), values["active_result_checkpoint"])
+                assertEquals("Both:$ENTRY_ID:$CACHE_ID", values["pending_automatic_save"])
+            }
+            val store = SettingsStore(preferences, "Scan")
+            val stale = store.authoritySnapshot().owner
+            val owner = store.authoritySnapshot().owner
+            assertEquals(AuthorityMutationResult.Stale, store.saveActiveResult(CACHE_ID, stale, pending))
+            assertNull(store.pendingAutomaticSave())
+            if (success) {
+                assertEquals(AuthorityMutationResult.Applied, store.saveActiveResult(CACHE_ID, owner, pending))
+                assertEquals(pending, store.pendingAutomaticSave())
+                assertEquals(CACHE_ID, store.activeResultCacheId())
+            } else {
+                assertThrows(IOException::class.java) { store.saveActiveResult(CACHE_ID, owner, pending) }
+                assertNull(store.pendingAutomaticSave())
+                assertNull(store.activeResultCacheId())
+            }
+            assertEquals(1, commits)
+        }
     }
 
     @Test

@@ -287,6 +287,7 @@
     <string name="contact_candidates">Kandidáti kontaktu</string>
     <string name="search_document">Hledat v dokumentu</string>
     <string name="no_matches_found">Žádné shody.</string>
+    <string name="match_without_accents">Podobný zápis ve skenu: %1$s</string>
     <string name="match_page">Shoda %1$d — stránka %2$d</string>
     <string name="read_aloud_ready">Text je připraven. Přehrávání začne až po klepnutí na Přehrát.</string>
     <string name="read_aloud_ready_truncated">První část textu je připravena. Přehrávání je omezeno na 4 000 znaků.</string>

@@ -285,6 +285,7 @@
     <string name="contact_candidates">Contact candidates</string>
     <string name="search_document">Search document</string>
     <string name="no_matches_found">No matches found.</string>
+    <string name="match_without_accents">Similar spelling in the scan: %1$s</string>
     <string name="match_page">Match %1$d — page %2$d</string>
     <string name="read_aloud_ready">Text is ready. Playback starts only after you tap Play.</string>
     <string name="read_aloud_ready_truncated">The first part of the text is ready. Playback is limited to 4,000 characters.</string>

@@ -506,6 +506,22 @@ class DocumentActionsTest {
     }
 
     @Test
+    fun accentFallbackShowsTheScannedSpellingAndPreservesUnicodeOffsets() {
+        val raw = "🐴 ŽLUTOUČKÝ kůň"
+        val snapshot = DocumentOcrSnapshot(listOf(raw, "Dábelské ódy"), emptyList(), false)
+        val hit = findText(snapshot, "žluťoučký").single()
+        assertEquals(TextMatch(0, 3, 12, "ŽLUTOUČKÝ"), hit)
+        assertEquals(hit.alternativeSpelling, raw.substring(hit.start, hit.endExclusive))
+        assertEquals(TextMatch(1, 0, 8, "Dábelské"), findText(snapshot, "ďábelské").single())
+        assertEquals(listOf(TextMatch(1, 0, 8)), findText(snapshot, "dábelské"))
+        assertEquals(
+            listOf(TextMatch(1, 0, 3), TextMatch(0, 0, 3, "kun")),
+            findText(snapshot.copy(pageTexts = listOf("kun", "KŮŇ")), "kůň"),
+        )
+        assertEquals(raw, snapshot.pageTexts.first())
+    }
+
+    @Test
     fun findTextStopsAtTheBoundedMatchLimit() {
         val matches =
             findText(

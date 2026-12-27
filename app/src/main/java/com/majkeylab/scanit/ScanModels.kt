@@ -1138,6 +1138,7 @@ internal data class TextMatch(
     val page: Int,
     val start: Int,
     val endExclusive: Int,
+    val alternativeSpelling: String? = null,
 ) {
     init {
         require(page in 0 until MAX_SCAN_PAGES) { "Text match page is invalid" }
@@ -1782,6 +1783,7 @@ internal sealed interface ScreenState {
         val documentActionState: DocumentActionState? = null,
         val safeShareState: SafeShareState? = null,
         val safeShareScope: SafeShareScope? = null,
+        val pageCopyStatus: PageCopyStatus = PageCopyStatus.Idle,
     ) : ScreenState
 
     data class Recent(
@@ -1796,6 +1798,7 @@ internal sealed interface ScreenState {
 internal val ScreenState.Result.resultActionsBlocked: Boolean
     get() =
         outputSaveInProgress ||
+            pageCopyStatus.busy ||
             outputChangeInProgress ||
             imageSharePreparationInProgress ||
             documentActionState is DocumentActionState.Processing ||

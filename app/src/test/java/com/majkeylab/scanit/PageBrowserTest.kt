@@ -2,6 +2,7 @@ package com.majkeylab.scanit
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -9,6 +10,67 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PageBrowserTest {
+    @Test
+    fun movingOnePagePreservesEveryOtherPageAndStopsAtTheEnds() {
+        val original = (0 until 20).toList()
+        val swapped = listOf(0, 2, 1) + (3 until 20)
+        assertEquals(swapped, moveCopyPage(original, 1, 1))
+        assertEquals(swapped, moveCopyPage(original, 2, -1))
+        assertEquals(original, moveCopyPage(swapped, 1, -1))
+        assertEquals(original, moveCopyPage(original, 0, -1))
+        assertEquals(original, moveCopyPage(original, 19, 1))
+        assertEquals(listOf(2, 0), moveCopyPage(listOf(2, 0), 1, 1))
+        assertEquals(listOf(0, 2), moveCopyPage(listOf(2, 0), 0, -1))
+        assertEquals((0 until 20).toList(), original)
+    }
+
+    @Test
+    fun movingDirectlyUsesTheFinalPositionEvenInASparseSelection() {
+        val pages = (0 until MAX_SCAN_PAGES).toList()
+        val lastFirst = listOf(pages.last()) + pages.dropLast(1)
+        assertEquals(lastFirst, moveCopyPageTo(pages, pages.last(), 0))
+        assertEquals(pages, moveCopyPageTo(lastFirst, pages.last(), pages.lastIndex))
+        val selected = listOf(17, 3, 10, 0)
+        assertEquals(listOf(3, 10, 17, 0), moveCopyPageTo(selected, 17, 2))
+        assertEquals(selected, moveCopyPageTo(selected, 2, 0))
+        assertEquals(selected, moveCopyPageTo(selected, 3, selected.size))
+        assertEquals(selected, moveCopyPageTo(selected, 17, -1))
+    }
+
+    @Test
+    fun tappingAgainRemovesAPageAndReaddingItMovesItToTheEnd() {
+        val selected = listOf(2, 0, 3)
+        val removed = toggleCopyPage(selected, 0)
+        assertEquals(listOf(2, 3), removed)
+        assertEquals(listOf(2, 3, 0), toggleCopyPage(removed, 0))
+        assertEquals(listOf(2, 0, 3), selected)
+    }
+
+    @Test
+    fun onlyAChangedOrderOfDistinctExistingPagesCanBeCopied() {
+        assertTrue(canCopyPageOrder(listOf(1), 2))
+        assertTrue(canCopyPageOrder(listOf(2, 0, 1), 3))
+        assertTrue(canCopyPageOrder((0 until MAX_SCAN_PAGES).reversed().toList(), MAX_SCAN_PAGES))
+        assertFalse(canCopyPageOrder(listOf(0), MAX_SCAN_PAGES + 1))
+        assertFalse(canCopyPageOrder(listOf(0), 1))
+        for (invalid in listOf(emptyList(), listOf(0, 1, 2), listOf(1, 1), listOf(-1), listOf(3))) {
+            assertFalse(invalid.toString(), canCopyPageOrder(invalid, 3))
+        }
+    }
+
+    @Test
+    fun aCopyIsBoundToOneScanGenerationAndTakesASnapshotOfTheSelection() {
+        val scan = CachedScan("Scan_1", listOf(File("one"), File("two")), File("pdf"), entryId = "entry")
+        val indices = mutableListOf(1, 0)
+        val request = PageCopyRequest(scan.baseName, "entry", indices)
+        indices.clear()
+        assertEquals(listOf(1, 0), request.order)
+        assertTrue(request.matches(scan))
+        assertFalse(request.matches(scan.copy(baseName = "Scan_2")))
+        assertFalse(request.matches(scan.copy(entryId = "replacement")))
+        assertFalse(request.matches(scan.copy(entryId = null)))
+    }
+
     @Test
     fun appearanceEditorUsesSplitLayoutOnlyInLandscape() {
         assertTrue(appearanceEditorUsesSplitLayout(2400, 1080))

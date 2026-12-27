@@ -284,6 +284,7 @@
     <string name="contact_candidates">Candidatos de contacto</string>
     <string name="search_document">Buscar en el documento</string>
     <string name="no_matches_found">No se encontraron coincidencias.</string>
+    <string name="match_without_accents">Texto similar en el escaneo: %1$s</string>
     <string name="match_page">Coincidencia %1$d — página %2$d</string>
     <string name="read_aloud_ready">El texto está listo. La reproducción solo comienza al tocar Reproducir.</string>
     <string name="read_aloud_ready_truncated">La primera parte del texto está lista. La reproducción está limitada a 4000 caracteres.</string>
