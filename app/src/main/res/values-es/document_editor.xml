@@ -54,8 +54,11 @@
     <string name="reverse_pages">Invertir orden</string>
     <string name="clear_page_selection">Desmarcar todo</string>
     <string name="page_copy_order">Página %1$d · %2$d de %3$d en la copia</string>
-    <string name="page_copy_same">El orden coincide con el original. Toca un número abajo y usa las flechas para mover la página.</string>
+    <string name="page_copy_same">El orden coincide con el original. Selecciona un número abajo y usa las flechas o elige una posición.</string>
     <string name="page_copy_rank">Posición %1$d en la copia</string>
+    <string name="page_move_to">Mover a posición</string>
+    <string name="page_move_title">Mover la página %1$d a la posición</string>
+    <string name="page_copy_open">Abrir copia</string>
     <string name="page_move_select">Seleccionar la página %1$d para moverla</string>
     <string name="page_move_earlier">Adelantar la página %1$d</string>
     <string name="page_move_later">Retrasar la página %1$d</string>
@@ -69,5 +72,5 @@
     <string name="page_copy_failed">No se pudo crear la copia. Se mantuvo la selección. Inténtalo de nuevo.</string>
     <string name="discard_page_selection">¿Descartar la selección de páginas?</string>
     <string name="organize_short">Organizar</string>
-    <string name="page_copy_unconfirmed">Es posible que la copia ya exista. Revisa los documentos recientes antes de volver a guardar. Se conservó tu selección.</string>
+    <string name="page_copy_unconfirmed">Puede que la copia ya exista. Ábrela para comprobar qué se guardó. Tu selección sigue aquí.</string>
 </resources>

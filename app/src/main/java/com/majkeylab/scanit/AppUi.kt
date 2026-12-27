@@ -175,6 +175,7 @@ internal fun ScanItApp(
     onNavigateBack: () -> Unit,
     onSavePageCopy: (PageCopyRequest) -> Unit = {},
     onResumePageCopy: () -> Unit = {},
+    onPageSelectionChange: (String?) -> Unit = {},
     onSharePdf: (() -> Unit)? = null,
     onShareImages: (() -> Unit)? = null,
     onPrint: (() -> Unit)? = null,
@@ -422,6 +423,7 @@ internal fun ScanItApp(
                         onSelectPage = onSelectResultPage,
                         onSavePageCopy = onSavePageCopy,
                         onResumePageCopy = onResumePageCopy,
+                        onPageSelectionChange = onPageSelectionChange,
                         onLoadThumbnail = onLoadThumbnail,
                         onLoadResultPreview = onLoadResultPreview,
                         onLoadResultImageDimensions = onLoadResultImageDimensions,
@@ -580,6 +582,7 @@ private fun ResultScreen(
     onSelectPage: (Int) -> Unit,
     onSavePageCopy: (PageCopyRequest) -> Unit,
     onResumePageCopy: () -> Unit,
+    onPageSelectionChange: (String?) -> Unit,
     onLoadThumbnail: suspend (File) -> Bitmap?,
     onLoadResultPreview: suspend (File, Int) -> Bitmap?,
     onLoadResultImageDimensions: suspend (List<File>) -> List<Pair<Int, Int>>?,
@@ -917,6 +920,7 @@ private fun ResultScreen(
             load = onLoadThumbnail,
             onSavePageCopy = onSavePageCopy,
             onResumePageCopy = onResumePageCopy,
+            onPageSelectionChange = onPageSelectionChange,
             onClose = { pagePanel = null },
             onSelect = { index ->
                 pagePanel = null

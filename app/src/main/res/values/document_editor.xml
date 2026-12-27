@@ -54,8 +54,11 @@
     <string name="reverse_pages">Reverse order</string>
     <string name="clear_page_selection">Deselect all</string>
     <string name="page_copy_order">Page %1$d · %2$d of %3$d in copy</string>
-    <string name="page_copy_same">Same as the original. Tap a number below and use the arrows to move that page.</string>
+    <string name="page_copy_same">Same as the original. Select a page number below and move it with the arrows or choose a position.</string>
     <string name="page_copy_rank">Position %1$d in copy</string>
+    <string name="page_move_to">Move to position</string>
+    <string name="page_move_title">Move page %1$d to position</string>
+    <string name="page_copy_open">Open copy</string>
     <string name="page_move_select">Select page %1$d to move</string>
     <string name="page_move_earlier">Move page %1$d earlier</string>
     <string name="page_move_later">Move page %1$d later</string>
@@ -69,5 +72,5 @@
     <string name="page_copy_failed">Could not create the copy. Your selection is still here. Try again.</string>
     <string name="discard_page_selection">Discard page selection?</string>
     <string name="organize_short">Organize</string>
-    <string name="page_copy_unconfirmed">The copy may already exist. Check recent documents before saving again. Your selection is still here.</string>
+    <string name="page_copy_unconfirmed">The copy may already exist. Open it to check what was saved. Your selection is still here.</string>
 </resources>

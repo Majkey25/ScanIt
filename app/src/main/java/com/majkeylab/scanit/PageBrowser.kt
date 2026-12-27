@@ -21,13 +21,14 @@ internal fun toggleCopyPage(order: List<Int>, index: Int): List<Int> =
     if (index in order) order - index else order + index
 
 internal fun moveCopyPage(order: List<Int>, page: Int, step: Int): List<Int> {
+    if (step != -1 && step != 1) return order
+    return moveCopyPageTo(order, page, order.indexOf(page) + step)
+}
+
+internal fun moveCopyPageTo(order: List<Int>, page: Int, destination: Int): List<Int> {
     val from = order.indexOf(page)
-    val to = from + step
-    if (from < 0 || (step != -1 && step != 1) || to !in order.indices) return order
-    return order.toMutableList().apply {
-        this[from] = this[to]
-        this[to] = page
-    }
+    if (from < 0 || destination !in order.indices || destination == from) return order
+    return order.toMutableList().apply { add(destination, removeAt(from)) }
 }
 
 internal fun canCopyPageOrder(order: List<Int>, pageCount: Int): Boolean =

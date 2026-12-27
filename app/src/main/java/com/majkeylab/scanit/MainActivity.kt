@@ -298,6 +298,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 onSelectResultPage = viewModel::selectResultPage,
                 onSavePageCopy = viewModel::savePageCopy,
                 onResumePageCopy = viewModel::resumePageCopy,
+                onPageSelectionChange = viewModel::onPageSelectionChange,
                 onNavigateBack = viewModel::navigateBack,
                 onSharePdf = ::shareCurrentPdf,
                 onShareImages = ::shareCurrentImages,

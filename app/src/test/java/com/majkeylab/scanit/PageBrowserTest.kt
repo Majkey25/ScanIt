@@ -25,6 +25,19 @@ class PageBrowserTest {
     }
 
     @Test
+    fun movingDirectlyUsesTheFinalPositionEvenInASparseSelection() {
+        val pages = (0 until MAX_SCAN_PAGES).toList()
+        val lastFirst = listOf(pages.last()) + pages.dropLast(1)
+        assertEquals(lastFirst, moveCopyPageTo(pages, pages.last(), 0))
+        assertEquals(pages, moveCopyPageTo(lastFirst, pages.last(), pages.lastIndex))
+        val selected = listOf(17, 3, 10, 0)
+        assertEquals(listOf(3, 10, 17, 0), moveCopyPageTo(selected, 17, 2))
+        assertEquals(selected, moveCopyPageTo(selected, 2, 0))
+        assertEquals(selected, moveCopyPageTo(selected, 3, selected.size))
+        assertEquals(selected, moveCopyPageTo(selected, 17, -1))
+    }
+
+    @Test
     fun tappingAgainRemovesAPageAndReaddingItMovesItToTheEnd() {
         val selected = listOf(2, 0, 3)
         val removed = toggleCopyPage(selected, 0)

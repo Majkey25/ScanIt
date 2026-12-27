@@ -54,8 +54,11 @@
     <string name="reverse_pages">Reihenfolge umkehren</string>
     <string name="clear_page_selection">Alle abwählen</string>
     <string name="page_copy_order">Seite %1$d · Position %2$d von %3$d in der Kopie</string>
-    <string name="page_copy_same">Wie im Original. Tippe unten auf eine Zahl und verschiebe die Seite mit den Pfeilen.</string>
+    <string name="page_copy_same">Wie im Original. Wähle unten eine Seitenzahl und verschiebe die Seite mit den Pfeilen oder wähle eine Position.</string>
     <string name="page_copy_rank">Position %1$d in der Kopie</string>
+    <string name="page_move_to">An Position verschieben</string>
+    <string name="page_move_title">Seite %1$d an Position verschieben</string>
+    <string name="page_copy_open">Kopie öffnen</string>
     <string name="page_move_select">Seite %1$d zum Verschieben auswählen</string>
     <string name="page_move_earlier">Seite %1$d nach vorne verschieben</string>
     <string name="page_move_later">Seite %1$d nach hinten verschieben</string>
@@ -69,5 +72,5 @@
     <string name="page_copy_failed">Kopie konnte nicht erstellt werden. Deine Auswahl bleibt erhalten. Versuche es erneut.</string>
     <string name="discard_page_selection">Seitenauswahl verwerfen?</string>
     <string name="organize_short">Anordnen</string>
-    <string name="page_copy_unconfirmed">Die Kopie ist möglicherweise schon vorhanden. Prüfe vor dem erneuten Speichern die letzten Dokumente. Deine Auswahl bleibt erhalten.</string>
+    <string name="page_copy_unconfirmed">Die Kopie ist möglicherweise schon vorhanden. Öffne sie, um zu prüfen, was gespeichert wurde. Deine Auswahl bleibt hier erhalten.</string>
 </resources>

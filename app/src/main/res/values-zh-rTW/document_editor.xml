@@ -54,8 +54,11 @@
     <string name="reverse_pages">反轉順序</string>
     <string name="clear_page_selection">取消全選</string>
     <string name="page_copy_order">第 %1$d 頁 · 副本中第 %2$d 頁，共 %3$d 頁</string>
-    <string name="page_copy_same">順序與原稿相同。點選下方頁碼，再用箭頭移動頁面。</string>
+    <string name="page_copy_same">順序與原稿相同。選取下方頁碼，然後用箭頭移動頁面或選擇指定位置。</string>
     <string name="page_copy_rank">副本中的第 %1$d 頁</string>
+    <string name="page_move_to">移至指定位置</string>
+    <string name="page_move_title">將第 %1$d 頁移至指定位置</string>
+    <string name="page_copy_open">開啟副本</string>
     <string name="page_move_select">選取要移動的第 %1$d 頁</string>
     <string name="page_move_earlier">將第 %1$d 頁往前移一位</string>
     <string name="page_move_later">將第 %1$d 頁往後移一位</string>
@@ -69,5 +72,5 @@
     <string name="page_copy_failed">無法建立副本。已保留所選頁面，請再試一次。</string>
     <string name="discard_page_selection">放棄所選頁面？</string>
     <string name="organize_short">整理</string>
-    <string name="page_copy_unconfirmed">副本可能已存在。再次儲存前，請查看最近使用的文件。已保留選取的頁面。</string>
+    <string name="page_copy_unconfirmed">副本可能已存在。請開啟副本查看儲存結果。已保留選取的頁面。</string>
 </resources>

@@ -54,8 +54,11 @@
     <string name="reverse_pages">倒序</string>
     <string name="clear_page_selection">取消全选</string>
     <string name="page_copy_order">第 %1$d 页 · 副本中第 %2$d 页，共 %3$d 页</string>
-    <string name="page_copy_same">顺序与原件相同。点按下方页码，然后用箭头移动页面。</string>
+    <string name="page_copy_same">顺序与原件相同。选择下方页码，然后用箭头移动页面或选择指定位置。</string>
     <string name="page_copy_rank">副本中的第 %1$d 页</string>
+    <string name="page_move_to">移至指定位置</string>
+    <string name="page_move_title">将第 %1$d 页移至指定位置</string>
+    <string name="page_copy_open">打开副本</string>
     <string name="page_move_select">选择要移动的第 %1$d 页</string>
     <string name="page_move_earlier">将第 %1$d 页前移一位</string>
     <string name="page_move_later">将第 %1$d 页后移一位</string>
@@ -69,5 +72,5 @@
     <string name="page_copy_failed">无法创建副本。已保留所选页面，请重试。</string>
     <string name="discard_page_selection">放弃所选页面？</string>
     <string name="organize_short">整理</string>
-    <string name="page_copy_unconfirmed">副本可能已存在。再次保存前，请检查最近的文档。已保留所选页面。</string>
+    <string name="page_copy_unconfirmed">副本可能已存在。请打开副本查看保存结果。已保留所选页面。</string>
 </resources>

@@ -19,6 +19,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -44,16 +45,19 @@ class PageOverviewDeviceTest {
             cached = CachedScan("Field_notes", pages, File(context.cacheDir, "notes.pdf"), entryId = "sample"),
             savedImages = emptyList(), savedPdf = null, outputMetadataValid = true,
         )
-        val thumbnail = sample(0)
-        val screen = mutableStateOf(ScreenState.Result(scan, thumbnail))
+        val images = pages.mapIndexed { index, page -> page to sample(index) }.toMap()
+        val screen = mutableStateOf(ScreenState.Result(scan, images.getValue(pages.first())))
         val copies = mutableListOf<List<Int>>()
-        compose.setContent {
-            PageOverview(
-                result = screen.value, selected = 0, startOrganizing = true, copyTarget = SaveNowTarget.Pdf,
-                load = { thumbnail }, onClose = {}, onSelect = {},
-                onSavePageCopy = { copies += it.order },
-                onResumePageCopy = { screen.value = screen.value.copy(pageCopyStatus = PageCopyStatus.Idle) },
-            )
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            ScanItTheme(AppAppearanceSettings()) {
+                PageOverview(
+                    result = screen.value, selected = 0, startOrganizing = true, copyTarget = SaveNowTarget.Pdf,
+                    load = { images.getValue(it) }, onClose = {}, onSelect = {},
+                    onSavePageCopy = { copies += it.order },
+                    onResumePageCopy = { screen.value = screen.value.copy(pageCopyStatus = PageCopyStatus.Idle) },
+                )
+            }
         }
         fun action(id: Int, page: Int) = compose.onNodeWithContentDescription(context.getString(id, page))
         fun button(id: Int) = compose.onNodeWithText(context.getString(id))
@@ -67,20 +71,33 @@ class PageOverviewDeviceTest {
             ))
         compose.onNodeWithText(context.getString(R.string.page_copy_order, 2, 3, 20)).performScrollTo().assertIsDisplayed()
         capture("swap")
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithContentDescription(context.getString(R.string.page_position, 2, 20))
+            .assertIsSelected().assert(SemanticsMatcher.expectValue(
+                SemanticsProperties.StateDescription, context.getString(R.string.page_copy_rank, 3),
+            ))
+        action(R.string.page_move_select, 2).performClick()
         val save = button(R.string.page_copy_pdf)
-        save.performScrollTo().performClick()
+        save.assertIsDisplayed().performClick()
         compose.runOnIdle { screen.value = screen.value.copy(pageCopyStatus = PageCopyStatus.Stale) }
         button(R.string.page_copy_stale).performScrollTo().assertIsDisplayed()
         save.assertDoesNotExist()
-        button(R.string.page_copy_resume).performScrollTo().performClick()
+        button(R.string.page_copy_resume).assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(1, copies.size) }
-        save.performScrollTo().performClick()
+        save.assertIsDisplayed().performClick()
         val swapped = listOf(0, 2, 1) + (3 until 20)
         compose.runOnIdle { assertEquals(listOf(swapped, swapped), copies) }
+        button(R.string.page_move_to).performScrollTo().performClick()
+        action(R.string.page_copy_rank, 3).assertIsNotEnabled()
+        action(R.string.page_copy_rank, 20).performScrollTo().performClick()
+        compose.onNodeWithText(context.getString(R.string.page_copy_order, 2, 20, 20)).performScrollTo().assertIsDisplayed()
+        action(R.string.page_move_later, 2).assertIsNotEnabled()
+        save.assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(swapped - 1 + 1, copies.last()) }
         compose.runOnIdle { screen.value = screen.value.copy(pageCopyStatus = PageCopyStatus.Unconfirmed) }
         button(R.string.page_copy_unconfirmed).performScrollTo().assertIsDisplayed()
         save.assertDoesNotExist()
-        button(R.string.page_copy_resume).assertIsEnabled()
+        button(R.string.page_copy_open).assertIsDisplayed().assertIsEnabled()
     }
 
     @Test
@@ -130,14 +147,14 @@ class PageOverviewDeviceTest {
         page(1).assertIsSelected()
         compose.onNodeWithText(context.getString(R.string.page_copy_order, 3, 1, 2)).performScrollTo().assertIsDisplayed()
         val save = button(R.string.page_copy_pdf)
-        save.performScrollTo().assertIsEnabled()
+        save.assertIsDisplayed().assertIsEnabled()
         capture("selection")
         save.performClick()
         compose.runOnIdle { screen.value = screen.value.copy(pageCopyStatus = PageCopyStatus.Saving) }
         button(R.string.saving_document).assertIsNotEnabled()
         compose.runOnIdle { screen.value = screen.value.copy(pageCopyStatus = PageCopyStatus.Failed) }
         button(R.string.page_copy_failed).performScrollTo().assertIsDisplayed()
-        save.performScrollTo().performClick()
+        save.assertIsDisplayed().performClick()
         compose.runOnIdle {
             assertEquals(listOf(listOf(2, 0), listOf(2, 0)), copies)
             // Simulate publication of another entry. It must not inherit the open dialog or selection.
@@ -151,7 +168,7 @@ class PageOverviewDeviceTest {
         button(R.string.organize_short).performClick()
         button(R.string.page_copy_temporary).assertIsNotEnabled()
         compose.onNodeWithContentDescription(context.getString(R.string.page_position, 1, 2)).performClick()
-        button(R.string.page_copy_temporary).performScrollTo().assertIsDisplayed().assertIsEnabled()
+        button(R.string.page_copy_temporary).assertIsDisplayed().assertIsEnabled()
         compose.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
         button(R.string.annotation_keep_editing).performClick()
         button(R.string.page_copy_temporary).assertIsEnabled()
@@ -162,13 +179,14 @@ class PageOverviewDeviceTest {
         val canvas = Canvas(image)
         canvas.drawColor(Color.WHITE)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.color = Color.rgb(32, 63 + 13 * index, 98)
+        paint.color = Color.rgb(32, 63 + 13 * (index % 6), 98)
         canvas.drawRect(20f, 20f, 220f, 68f, paint)
         paint.color = Color.WHITE
         paint.textSize = 19f
-        canvas.drawText("Field notes   0${index + 1}", 30f, 51f, paint)
+        val number = (index + 1).toString().padStart(2, '0')
+        canvas.drawText("Field notes   $number", 30f, 51f, paint)
         paint.color = Color.DKGRAY
-        for (row in 0 until 8 + index) {
+        for (row in 0 until 8 + index % 6) {
             val top = 96f + 14f * row
             canvas.drawRect(20f, top, if ((row + index) % 4 == 3) 150f else 220f, top + 3f, paint)
         }

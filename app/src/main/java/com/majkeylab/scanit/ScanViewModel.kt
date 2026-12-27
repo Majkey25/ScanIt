@@ -40,6 +40,7 @@ private const val ROUTE_RECENT = "recent"
 private const val ROUTE_RESULT = "result"
 private const val ROUTE_FAILURE = "failure"
 private const val RESULT_PAGE_INDEX_KEY = "result_page_index"
+private const val PAGE_SELECTION_ENTRY_KEY = "page_selection_entry"
 private const val OUTPUT_CHANGE_GENERATION_KEY = "output_change_generation"
 private const val OUTPUT_TREE_ACTIVE_KEY = "output_tree_active"
 private const val OUTPUT_TREE_PENDING_KEY = "output_tree_pending"
@@ -723,6 +724,9 @@ internal fun checkpointRestoreSettings(
     )
 }
 
+// Different windows can both observe a pending export before either finishes it.
+private val automaticSaveMutex = Mutex()
+
 private data class OutputSaveResult(
     val scan: SavedScan?,
     val successful: Set<SavedOutputKind>,
@@ -913,6 +917,7 @@ internal class ScanViewModel(
     private var documentTextExportWriteStarted = false
     private var cleanWhiteboardApplyJob: Job? = null
     private var pageEditJob: Job? = null
+    private var unconfirmedPageCopy: CachedScan? = null
     private var visualMarkTemplateJob: Job? = null
     private var visualMarkApplyJob: Job? = null
     private var visualMarkScanSource: MarkEditorSource? = visualMarkScanSavedState.activeSource()
@@ -2167,6 +2172,14 @@ internal class ScanViewModel(
         )
     }
 
+    // Compose saves the order. Only an opaque entry ID is needed to restore its result route.
+    fun onPageSelectionChange(entryId: String?) {
+        val current = mutableState.value as? ScreenState.Result ?: return
+        if (entryId == null || entryId == current.scan.cached.entryId && current.scan.canOrganizePages) {
+            savedStateHandle[PAGE_SELECTION_ENTRY_KEY] = entryId
+        }
+    }
+
     fun savePageCopy(request: PageCopyRequest) {
         val current = mutableState.value as? ScreenState.Result ?: return
         if (current.resultActionsBlocked || current.pageCopyStatus.needsRecovery ||
@@ -2178,6 +2191,7 @@ internal class ScanViewModel(
         launchPageEdit(
             generation = generation,
             previewPageIndex = 0,
+            pageCopy = true,
             create = { cancelled -> storage.createPageCopy(current.scan.cached, request, cancelled) },
             onFailure = { status -> mutableState.value = current.copy(pageCopyStatus = status) },
         )
@@ -2187,6 +2201,8 @@ internal class ScanViewModel(
         val current = mutableState.value as? ScreenState.Result ?: return
         if (!current.pageCopyStatus.needsRecovery || current.resultActionsBlocked || current.pagePreviewLoading) return
         val original = current.scan.cached
+        val openCopy = current.pageCopyStatus == PageCopyStatus.Unconfirmed
+        val expected = if (openCopy) unconfirmedPageCopy ?: return else original
         val generation = beginRouteMutation()
         mutableState.value = current.copy(pageCopyStatus = PageCopyStatus.Reconnecting)
         pageEditJob = viewModelScope.launch {
@@ -2196,11 +2212,22 @@ internal class ScanViewModel(
                     withContext(Dispatchers.IO) {
                         withActiveResultAuthority {
                             // A snapshot grants a new lease. Never take it for a different document.
-                            if (settingsStore.activeResultCacheId() != original.baseName) return@withActiveResultAuthority null
-                            val saved = storage.openSavedScan(original.baseName) ?: return@withActiveResultAuthority null
-                            if (!saved.canOrganizePages || saved.cached.entryId != original.entryId ||
-                                saved.cached.pages != original.pages || storage.isProvisionalCacheEntry(saved.cached)
+                            if (settingsStore.activeResultCacheId() != expected.baseName) return@withActiveResultAuthority null
+                            var saved = storage.openSavedScan(expected.baseName) ?: return@withActiveResultAuthority null
+                            if (!saved.outputMetadataValid || saved.cached.entryId != expected.entryId ||
+                                saved.cached.pages != expected.pages
                             ) return@withActiveResultAuthority null
+                            if (openCopy) {
+                                if (saved.cached.parentCacheId != original.baseName ||
+                                    saved.cached.parentEntryId != original.entryId
+                                ) return@withActiveResultAuthority null
+                                if (storage.isProvisionalCacheEntry(saved.cached)) {
+                                    storage.activateCheckpointProvisional(saved.cached)
+                                    saved = storage.openSavedScan(expected.baseName) ?: return@withActiveResultAuthority null
+                                }
+                            } else if (!saved.canOrganizePages || storage.isProvisionalCacheEntry(saved.cached)) {
+                                return@withActiveResultAuthority null
+                            }
                             saved to settingsStore.authoritySnapshot()
                         }
                     }
@@ -2211,12 +2238,30 @@ internal class ScanViewModel(
                 }
                 if (!routeMutationGate.isCurrent(generation)) return@withCheckpointHandoff
                 if (resumed == null) {
-                    mutableState.value = current.copy(pageCopyStatus = PageCopyStatus.ReopenOriginal)
+                    mutableState.value = current.copy(
+                        pageCopyStatus = if (openCopy) PageCopyStatus.Unconfirmed else PageCopyStatus.ReopenOriginal,
+                    )
                 } else {
                     val (saved, snapshot) = resumed
                     activeResultOwner = snapshot.owner
                     mutableSettings.value = snapshot.settings
-                    mutableState.value = current.copy(scan = saved, pageCopyStatus = PageCopyStatus.Idle)
+                    if (openCopy) {
+                        val thumbnail = withContext(Dispatchers.IO) {
+                            try {
+                                storage.loadThumbnail(saved.cached.pages.first(), RESULT_PREVIEW_SIZE)
+                            } catch (_: IOException) {
+                                null
+                            }
+                        }
+                        if (!routeMutationGate.isCurrent(generation)) {
+                            thumbnail?.recycle()
+                            return@withCheckpointHandoff
+                        }
+                        publishResult(ScreenState.Result(saved, thumbnail))
+                        resumeAutomaticSave()
+                    } else {
+                        mutableState.value = current.copy(scan = saved, pageCopyStatus = PageCopyStatus.Idle)
+                    }
                 }
             }
         }
@@ -2225,11 +2270,14 @@ internal class ScanViewModel(
     private fun launchPageEdit(
         generation: Long,
         previewPageIndex: Int,
+        pageCopy: Boolean = false,
         create: (isCancelled: () -> Boolean) -> CachedScanBuild,
         onFailure: (PageCopyStatus) -> Unit,
     ) {
         pageEditJob =
             viewModelScope.launch {
+                val copySettings = if (pageCopy) currentSettings() else null
+                val exportTarget = copySettings?.let(::automaticOutputTarget)
                 var candidate: CachedScan? = null
                 var checkpointCommitted = false
                 var thumbnail: Bitmap? = null
@@ -2263,14 +2311,17 @@ internal class ScanViewModel(
                             },
                             recycle = Bitmap::recycle,
                         ).also { pendingThumbnail = it }
-                    when (persistResultCheckpoint(generation, build.cached.baseName)) {
+                    val pending = exportTarget?.let {
+                        PendingAutomaticSave(build.cached.baseName, checkNotNull(build.cached.entryId), it)
+                    }
+                    when (persistResultCheckpoint(generation, build.cached.baseName, pending)) {
                         ResultActivation.Applied -> checkpointCommitted = true
                         ResultActivation.Rejected -> return@launch restoreAfterFailure()
                         ResultActivation.Stale -> return@launch restoreAfterFailure(PageCopyStatus.Stale)
                     }
                     val saved =
                         withContext(NonCancellable + Dispatchers.IO) {
-                            completeDerivedCandidate(build.cached, warnings)
+                            completeDerivedCandidate(build.cached, warnings, deferOutputs = pageCopy)
                         }
                     routeMutationMutex.withLock {
                         if (routeMutationGate.isCurrent(generation)) {
@@ -2282,6 +2333,7 @@ internal class ScanViewModel(
                                         selectedPageIndex = previewPageIndex,
                                     ),
                                 )
+                                if (exportTarget != null) saveOutputs(exportTarget, checkNotNull(copySettings), automatic = true)
                             } finally {
                                 if ((mutableState.value as? ScreenState.Result)?.thumbnail === pendingThumbnail) {
                                     pendingThumbnail = null
@@ -2303,6 +2355,7 @@ internal class ScanViewModel(
                                         completeDerivedCandidate(
                                             it,
                                             warnings + UiMessage(R.string.state_update_failed),
+                                            deferOutputs = pageCopy,
                                         )
                                     }
                                 }
@@ -2319,6 +2372,7 @@ internal class ScanViewModel(
                                             selectedPageIndex = previewPageIndex,
                                         ),
                                     )
+                                    if (exportTarget != null) saveOutputs(exportTarget, checkNotNull(copySettings), automatic = true)
                                 } finally {
                                     if ((mutableState.value as? ScreenState.Result)?.thumbnail === pendingThumbnail) {
                                         pendingThumbnail = null
@@ -2328,6 +2382,7 @@ internal class ScanViewModel(
                                 (mutableState.value as? ScreenState.Result)?.pageCopyStatus == PageCopyStatus.Saving
                             ) {
                                 // The checkpoint may already be visible in another window. Keep the selection.
+                                unconfirmedPageCopy = candidate
                                 onFailure(PageCopyStatus.Unconfirmed)
                             } else if (routeMutationGate.isCurrent(generation)) {
                                 persistRoute(ROUTE_FAILURE)
@@ -3970,7 +4025,7 @@ internal class ScanViewModel(
         if (target in saveNowTargets(current.scan)) saveOutputs(target, currentSettings())
     }
 
-    private fun saveOutputs(target: SaveNowTarget, settings: AppSettings) {
+    private fun saveOutputs(target: SaveNowTarget, settings: AppSettings, automatic: Boolean = false) {
         val current = mutableState.value as? ScreenState.Result ?: return
         if (current.resultActionsBlocked) return
         val entryId = current.scan.cached.entryId ?: return
@@ -3982,8 +4037,12 @@ internal class ScanViewModel(
                 try {
                     val result =
                         withContext(Dispatchers.IO) {
-                            saveCurrentOutputs(current.scan, target, settings)
-                                .also { settingsStore.forgetAutomaticSave(current.scan.cached.baseName) }
+                            if (automatic) {
+                                finishAutomaticSave(PendingAutomaticSave(action.cacheId, entryId, target), settings)
+                            } else {
+                                saveCurrentOutputs(current.scan, target, settings)
+                                    .also { settingsStore.forgetAutomaticSave(action.cacheId) }
+                            }
                         }
                     val latest = mutableState.value as? ScreenState.Result ?: return@launch
                     val latestEntryId = latest.scan.cached.entryId ?: return@launch
@@ -4033,6 +4092,34 @@ internal class ScanViewModel(
             }
     }
 
+    private suspend fun finishAutomaticSave(
+        pending: PendingAutomaticSave,
+        settings: AppSettings,
+        background: Boolean = false,
+    ): OutputSaveResult = automaticSaveMutex.withLock {
+        val scan = try {
+            val saved = storage.openSavedScan(pending.cacheId)?.takeIf { it.cached.entryId == pending.entryId }
+            if (saved != null && (!saved.outputMetadataValid || storage.isProvisionalCacheEntry(saved.cached))) {
+                return@withLock OutputSaveResult(saved, emptySet(), listOf(UiMessage(R.string.state_update_failed)))
+            }
+            saved
+        } catch (_: IOException) {
+            return@withLock OutputSaveResult(null, emptySet(), listOf(UiMessage(R.string.state_update_failed)))
+        }
+        if (settingsStore.pendingAutomaticSave() != pending) {
+            return@withLock OutputSaveResult(scan, emptySet(), emptyList())
+        }
+        val target = scan?.let { unfinishedAutomaticSave(it, pending.target) }
+        val result = if (target == null) {
+            OutputSaveResult(scan, emptySet(), emptyList())
+        } else {
+            saveCurrentOutputs(checkNotNull(scan), target, settings)
+        }
+        // Keep unseen failures for the next launch. Visible failures offer a manual retry.
+        if (!background || result.warnings.isEmpty()) settingsStore.forgetAutomaticSave(pending.cacheId)
+        result
+    }
+
     /** Finishes an automatic save that stopped because the app was closed right after a scan. */
     private fun resumeAutomaticSave() {
         viewModelScope.launch {
@@ -4043,26 +4130,11 @@ internal class ScanViewModel(
                 shown?.cached?.baseName == pending.cacheId &&
                     shown.cached.entryId == pending.entryId
             ) {
-                unfinishedAutomaticSave(shown, pending.target)
-                    ?.let { saveOutputs(it, currentSettings()) }
-                    ?: withContext(Dispatchers.IO) {
-                        settingsStore.forgetAutomaticSave(pending.cacheId)
-                    }
+                saveOutputs(pending.target, currentSettings(), automatic = true)
                 return@launch
             }
             withContext(Dispatchers.IO) {
-                try {
-                    val scan =
-                        storage.openSavedScan(pending.cacheId)
-                            ?.takeIf { it.cached.entryId == pending.entryId }
-                    val target = scan?.let { unfinishedAutomaticSave(it, pending.target) }
-                    // Nobody sees this save fail, so keep the record and try again on the next start.
-                    if (target == null || saveCurrentOutputs(scan, target).warnings.isEmpty()) {
-                        settingsStore.forgetAutomaticSave(pending.cacheId)
-                    }
-                } catch (_: IOException) {
-                    // The scan stays in Recent, where it can also be saved by hand.
-                }
+                finishAutomaticSave(pending, currentSettings(), background = true)
             }
             refreshRecentCache(
                 protectedCacheId =
@@ -4263,6 +4335,10 @@ internal class ScanViewModel(
                         documentTextExportSavedState.activeRequest()?.let {
                             it.cacheId == authoritative?.baseName && it.entryId == authoritative?.entryId
                         } == true
+                    val selectionEntry = savedStateHandle.get<String>(PAGE_SELECTION_ENTRY_KEY)
+                    val restoreSelection = savedRoute == ROUTE_RESULT && selectionEntry != null &&
+                        authoritative != null && authoritative.entryId == selectionEntry && authoritative.baseName == savedCacheId
+                    if (!restoreSelection) savedStateHandle.remove<String>(PAGE_SELECTION_ENTRY_KEY)
                     val destination =
                         initialNavigation(
                             savedRoute,
@@ -4270,7 +4346,7 @@ internal class ScanViewModel(
                             activeCheckpoint?.cacheId,
                             restoredSafeShareActive || visualMarkScanSavedState.shouldRestoreResult(authoritative),
                             restoreAuthoritativeResult =
-                                authoritativeWasProvisional || restoreOutputChange || restoreTextExport,
+                                authoritativeWasProvisional || restoreOutputChange || restoreTextExport || restoreSelection,
                         )
                     if (destination.route != RestoredRoute.Result) {
                         documentTextExportSavedState.clearAll()
@@ -4522,6 +4598,7 @@ internal class ScanViewModel(
     private suspend fun persistResultCheckpoint(
         generation: Long,
         cacheId: String,
+        pendingSave: PendingAutomaticSave? = null,
     ): ResultActivation =
         withCheckpointHandoff(routeMutationMutex) {
             if (!routeMutationGate.isCurrent(generation)) return@withCheckpointHandoff ResultActivation.Stale
@@ -4532,6 +4609,7 @@ internal class ScanViewModel(
                         settingsStore.saveActiveResult(
                             cacheId = cacheId,
                             expectedOwner = owner,
+                            pendingSave = pendingSave,
                         )
                     }
                 if (saved == AuthorityMutationResult.Applied) {
@@ -4673,6 +4751,10 @@ internal class ScanViewModel(
     }
 
     private fun persistRoute(route: String, cacheId: String? = null) {
+        if (route != ROUTE_RESULT || cacheId != savedStateHandle.get<String>(ROUTE_CACHE_ID_KEY)) {
+            savedStateHandle.remove<String>(PAGE_SELECTION_ENTRY_KEY)
+            unconfirmedPageCopy = null
+        }
         savedStateHandle[ROUTE_KEY] = route
         savedStateHandle[ROUTE_CACHE_ID_KEY] = cacheId
     }
@@ -5033,6 +5115,7 @@ internal class ScanViewModel(
     private suspend fun completeDerivedCandidate(
         candidate: CachedScan,
         initialWarnings: List<UiMessage>,
+        deferOutputs: Boolean = false,
     ): SavedScan {
         val owner = activeResultOwner
             ?: throw IOException("Active result authority is unavailable")
@@ -5050,9 +5133,8 @@ internal class ScanViewModel(
         val saved =
             storage.openSavedScan(activated.baseName)
                 ?: throw IOException("Cached marked scan metadata is unavailable")
-        return saveEditedReviewOutputs(
-            saved.copy(warnings = (initialWarnings + saved.warnings).distinct()),
-        )
+        val result = saved.copy(warnings = (initialWarnings + saved.warnings).distinct())
+        return if (deferOutputs) result else saveEditedReviewOutputs(result)
     }
 
     private suspend fun completeEditedAppearanceCandidate(

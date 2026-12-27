@@ -17,6 +17,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.util.UUID
+import java.util.zip.InflaterInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -44,18 +45,23 @@ class DocumentEditorStorageDeviceTest {
             }
             Uri.fromFile(file)
         }
-        val recognized = mutableListOf<ByteArray>()
-        val storage = ScanStorage(context, recognizeWords = { pages, _ ->
-            recognized.addAll(pages.map(File::readBytes))
-            emptyList()
-        })
+        val storage = ScanStorage(context)
         val original = storage.activateProvisionalCacheEntry(
             storage.cacheScan(inputs, googleScannerAppearanceSettings(), PdfSizeTarget.Original).cached,
         )
         val before = (original.pages + original.sourcePages + original.pdf).associateWith(File::readBytes)
-        recognized.clear()
+        val recognized = mutableListOf<ByteArray>()
+        val words = listOf("Scarlet", "Emerald", "Cobalt")
+        val editor = ScanStorage(context, recognizeWords = { pages, _ ->
+            pages.mapIndexed { page, file ->
+                val bytes = file.readBytes().also { recognized.add(it) }
+                val source = original.pages.indexOfFirst { before.getValue(it).contentEquals(bytes) }
+                listOf(OcrElement(page, words[source], NormalizedRect(0.1f, 0.1f, 0.6f, 0.2f)))
+            }
+        })
         val request = PageCopyRequest(original.baseName, checkNotNull(original.entryId), listOf(2, 0))
-        val copy = storage.activateCheckpointProvisional(storage.createPageCopy(original, request).cached)
+        val copy = editor.activateCheckpointProvisional(editor.createPageCopy(original, request).cached)
+        assertEquals(listOf(listOf("Cobalt"), listOf("Scarlet")), searchableWordsByPage(copy.pdf))
         assertEquals(2, recognized.size)
         assertEquals(2, copy.pages.size)
         assertEquals(2, copy.sourcePages.size)
@@ -102,11 +108,12 @@ class DocumentEditorStorageDeviceTest {
         val recognized = mutableListOf<ByteArray>()
         val editor = ScanStorage(context, recognizeWords = { pages, _ ->
             recognized.addAll(pages.map(File::readBytes))
-            emptyList()
+            listOf(listOf(OcrElement(0, "Landscape", NormalizedRect(0.1f, 0.1f, 0.6f, 0.2f))))
         })
         val request = PageCopyRequest(parent.baseName, checkNotNull(parent.entryId), listOf(1))
         val copy = editor.activateCheckpointProvisional(editor.createPageCopy(parent, request).cached)
         assertArrayEquals(visible, recognized.single())
+        assertEquals(listOf(listOf("Landscape")), searchableWordsByPage(copy.pdf))
         assertArrayEquals(visible, copy.sourcePages.single().readBytes())
         assertArrayEquals(visible, copy.pages.single().readBytes())
         assertEquals(parent.entryId, editor.openCachedScan(parent.baseName)?.entryId)
@@ -118,6 +125,29 @@ class DocumentEditorStorageDeviceTest {
                 }
             }
         }
+    }
+
+    // Follow this writer's page tree and content references. Physical object order is not page order.
+    private fun searchableWordsByPage(pdf: File): List<List<String>> {
+        val bytes = pdf.readBytes()
+        val source = bytes.toString(Charsets.ISO_8859_1)
+        fun objectBody(id: String) = source.substringAfter("\n$id 0 obj\n", "").substringBefore("\nendobj")
+        val kids = source.substringAfter("/Kids [").substringBefore(']')
+        return Regex("""(\d+) 0 R""").findAll(kids).map { ref ->
+            val page = objectBody(ref.groupValues[1])
+            val font = page.substringAfter("/F0 ").substringBefore(' ')
+            assertTrue(objectBody(font).contains("/ToUnicode "))
+            val content = page.substringAfter("/Contents ").substringBefore(' ')
+            val header = "\n$content 0 obj\n"
+            val start = source.indexOf("stream\n", source.indexOf(header)) + "stream\n".length
+            val operators = InflaterInputStream(bytes.inputStream(start, bytes.size - start)).use {
+                it.readBytes().toString(Charsets.US_ASCII)
+            }
+            assertTrue(operators.contains("BT\n3 Tr\n"))
+            Regex("<([0-9A-F]+)> Tj").findAll(operators).map { word ->
+                word.groupValues[1].chunked(4).joinToString("") { it.toInt(16).toChar().toString() }.trim()
+            }.toList()
+        }.toList()
     }
 
     @Test

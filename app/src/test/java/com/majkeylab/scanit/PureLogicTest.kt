@@ -1841,6 +1841,34 @@ class PureLogicTest {
     }
 
     @Test
+    fun pageCopyCheckpointCommitsTogetherWithTheExactExportOrNeither() {
+        val pending = PendingAutomaticSave(CACHE_ID, ENTRY_ID, SaveNowTarget.Both)
+        for (success in listOf(true, false)) {
+            var commits = 0
+            val (preferences, _) = inMemoryPreferences(commitResults = listOf(success)) { _, values ->
+                commits++
+                assertEquals(encodeActiveResultCheckpoint(CACHE_ID), values["active_result_checkpoint"])
+                assertEquals("Both:$ENTRY_ID:$CACHE_ID", values["pending_automatic_save"])
+            }
+            val store = SettingsStore(preferences, "Scan")
+            val stale = store.authoritySnapshot().owner
+            val owner = store.authoritySnapshot().owner
+            assertEquals(AuthorityMutationResult.Stale, store.saveActiveResult(CACHE_ID, stale, pending))
+            assertNull(store.pendingAutomaticSave())
+            if (success) {
+                assertEquals(AuthorityMutationResult.Applied, store.saveActiveResult(CACHE_ID, owner, pending))
+                assertEquals(pending, store.pendingAutomaticSave())
+                assertEquals(CACHE_ID, store.activeResultCacheId())
+            } else {
+                assertThrows(IOException::class.java) { store.saveActiveResult(CACHE_ID, owner, pending) }
+                assertNull(store.pendingAutomaticSave())
+                assertNull(store.activeResultCacheId())
+            }
+            assertEquals(1, commits)
+        }
+    }
+
+    @Test
     fun interruptedAutomaticSaveSurvivesRestartUntilItsOwnScanIsSaved() {
         val (preferences, values) = inMemoryPreferences()
         val pending =

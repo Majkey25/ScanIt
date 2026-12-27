@@ -66,6 +66,7 @@ internal fun PageOverview(
     onSelect: (Int) -> Unit,
     onSavePageCopy: (PageCopyRequest) -> Unit,
     onResumePageCopy: () -> Unit,
+    onPageSelectionChange: (String?) -> Unit = {},
 ) {
     val cached = result.scan.cached
     val pages = cached.pages
@@ -81,8 +82,10 @@ internal fun PageOverview(
     fun changeOrder(indices: List<Int>) {
         submitted = false
         selection = indices.toIntArray()
+        onPageSelectionChange(entryId.takeIf { indices.isNotEmpty() })
     }
     fun leaveSelection() {
+        onPageSelectionChange(null)
         if (startOrganizing) onClose() else selection = null
     }
     fun back() {
@@ -120,7 +123,7 @@ internal fun PageOverview(
                                 count = pages.size,
                                 isSelected = if (order == null) index == selected else rank != null,
                                 copyRank = rank,
-                                enabled = enabled,
+                                enabled = enabled && (order == null || status != PageCopyStatus.Unconfirmed),
                                 onSelectPage = { page ->
                                     if (order == null) onSelect(page) else changeOrder(toggleCopyPage(order, page))
                                 },
@@ -159,9 +162,10 @@ internal fun PageOverview(
                         )
                     }
                     BoxWithConstraints(Modifier.fillMaxSize()) {
-                        if (maxWidth >= 600.dp && maxWidth > maxHeight) {
+                        if (maxWidth >= 480.dp && maxWidth > maxHeight) {
+                            val gridWeight = if (maxWidth >= 720.dp) 1.5f else 1f
                             Row(Modifier.fillMaxSize()) {
-                                grid(Modifier.weight(1.5f))
+                                grid(Modifier.weight(gridWeight))
                                 controls(Modifier.weight(1f))
                             }
                         } else {
@@ -211,43 +215,50 @@ private fun PageCopyControls(
     onSave: () -> Unit,
 ) {
     Column(
-        modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        val originalOrder = order == (0 until pageCount).toList()
-        Text(
-            stringResource(if (originalOrder) R.string.page_copy_same else R.string.page_copy_hint),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(
-                onClick = { onChange(if (order.isEmpty()) (0 until pageCount).toList() else emptyList()) },
-                enabled = enabled,
-            ) {
-                Text(stringResource(if (order.isEmpty()) R.string.select_all_pages else R.string.clear_page_selection))
-            }
-            TextButton(onClick = { onChange(order.reversed()) }, enabled = enabled && order.size > 1) {
-                Text(stringResource(R.string.reverse_pages))
-            }
-        }
-        if (order.size > 1) {
-            PageOrderPicker(order, enabled, onChange)
-        }
-        val error = when (status) {
-            PageCopyStatus.Failed -> R.string.page_copy_failed
-            PageCopyStatus.Stale -> R.string.page_copy_stale
-            PageCopyStatus.Unconfirmed -> R.string.page_copy_unconfirmed
-            PageCopyStatus.ReopenOriginal -> R.string.page_copy_reopen
-            else -> null
-        }
-        if (error != null) {
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            val canEdit = enabled && status != PageCopyStatus.Unconfirmed
+            val originalOrder = order == (0 until pageCount).toList()
             Text(
-                stringResource(error),
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                stringResource(if (originalOrder) R.string.page_copy_same else R.string.page_copy_hint),
+                style = MaterialTheme.typography.bodyMedium,
             )
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(
+                    onClick = { onChange(if (order.isEmpty()) (0 until pageCount).toList() else emptyList()) },
+                    enabled = canEdit,
+                ) {
+                    Text(stringResource(if (order.isEmpty()) R.string.select_all_pages else R.string.clear_page_selection))
+                }
+                TextButton(onClick = { onChange(order.reversed()) }, enabled = canEdit && order.size > 1) {
+                    Text(stringResource(R.string.reverse_pages))
+                }
+            }
+            if (order.size > 1) {
+                PageOrderPicker(order, canEdit, onChange)
+            }
+            val error = when (status) {
+                PageCopyStatus.Failed -> R.string.page_copy_failed
+                PageCopyStatus.Stale -> R.string.page_copy_stale
+                PageCopyStatus.Unconfirmed -> R.string.page_copy_unconfirmed
+                PageCopyStatus.ReopenOriginal -> R.string.page_copy_reopen
+                else -> null
+            }
+            if (error != null) {
+                Text(
+                    stringResource(error),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
         }
         val action = when {
+            status == PageCopyStatus.Unconfirmed -> R.string.page_copy_open
             status.needsRecovery || status == PageCopyStatus.Reconnecting -> R.string.page_copy_resume
             status == PageCopyStatus.Saving -> R.string.saving_document
             target == SaveNowTarget.Both -> R.string.page_copy_both
@@ -282,11 +293,43 @@ private fun PageOrderPicker(
             strip.scrollToItem(position)
         }
     }
-    Text(
-        stringResource(R.string.page_copy_order, page + 1, position + 1, order.size),
-        style = MaterialTheme.typography.titleSmall,
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-    )
+    var choosingPosition by rememberSaveable { mutableStateOf(false) }
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(
+            stringResource(R.string.page_copy_order, page + 1, position + 1, order.size),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.align(Alignment.CenterVertically).semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        TextButton(onClick = { choosingPosition = true }, enabled = enabled) {
+            Text(stringResource(R.string.page_move_to))
+        }
+    }
+    if (choosingPosition) {
+        AlertDialog(
+            onDismissRequest = { choosingPosition = false },
+            title = { Text(stringResource(R.string.page_move_title, page + 1)) },
+            text = {
+                FlowRow(Modifier.verticalScroll(rememberScrollState())) {
+                    for (destination in order.indices) {
+                        val rank = stringResource(R.string.page_copy_rank, destination + 1)
+                        TextButton(
+                            onClick = {
+                                choosingPosition = false
+                                onChange(moveCopyPageTo(order, page, destination))
+                            },
+                            enabled = enabled && destination != position,
+                            modifier = Modifier.widthIn(min = 48.dp).semantics { contentDescription = rank },
+                        ) {
+                            Text((destination + 1).toString())
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { choosingPosition = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { onChange(moveCopyPage(order, page, -1)) }, enabled = enabled && position > 0) {
             Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.page_move_earlier, page + 1))
