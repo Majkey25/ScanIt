@@ -22,17 +22,18 @@ export function pdfName(value) {
   const cleaned = value.replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().replace(/\.+$/, '');
   return (cleaned || 'ScanGlint') + '.pdf';
 }
-export function createPdf(pages, paper = 'a4') {
+export async function createPdf(pages, paper = 'a4') {
   if (!['a4', 'letter', 'fit'].includes(paper)) throw new RangeError('Unknown paper size.');
   const sheet = paper === 'letter' ? [612, 792] : a4;
   if (pages.length === 0) throw new RangeError('PDF requires at least one page.');
   const chunks = [];
   let length = 0;
   const offsets = [0];
+  const byteLength = chunk => chunk instanceof Blob ? chunk.size : chunk.byteLength;
   const add = value => {
     const bytes = typeof value === 'string' ? textEncoder.encode(value) : value;
     chunks.push(bytes);
-    length += bytes.length;
+    length += byteLength(bytes);
   };
   const object = (number, fn) => {
     offsets[number] = length;
@@ -41,7 +42,7 @@ export function createPdf(pages, paper = 'a4') {
     add('\nendobj\n');
   };
   const stream = (dict, bytes) => {
-    add('<< ' + dict + ' /Length ' + bytes.length + ' >>\nstream\n');
+    add('<< ' + dict + ' /Length ' + byteLength(bytes) + ' >>\nstream\n');
     add(bytes);
     add('\nendstream');
   };
@@ -51,9 +52,11 @@ export function createPdf(pages, paper = 'a4') {
   object(1, () => add('<< /Type /Catalog /Pages 2 0 R >>'));
   object(2, () => add('<< /Type /Pages /Count ' + pages.length + ' /Kids [' +
     pages.map((_, i) => (3 + 3 * i) + ' 0 R').join(' ') + '] >>'));
-  pages.forEach(({ width, height, bytes }, i) => {
+  for (const [i, { width, height, jpeg }] of pages.entries()) {
+    // Keep the encoded page in its Blob. Only its JPEG signature needs a JS buffer.
+    const header = jpeg instanceof Blob ? new Uint8Array(await jpeg.slice(0, 2).arrayBuffer()) : null;
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
-        !(bytes instanceof Uint8Array) || bytes[0] !== 255 || bytes[1] !== 216) {
+        !header || header[0] !== 255 || header[1] !== 216) {
       throw new TypeError('Expected a JPEG page and positive pixel dimensions.');
     }
     const id = 3 + 3 * i;
@@ -66,10 +69,10 @@ export function createPdf(pages, paper = 'a4') {
     object(id, () => add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + paperW + ' ' + paperH +
       '] /Resources << /XObject << /Im0 ' + (id + 1) + ' 0 R >> >> /Contents ' + (id + 2) + ' 0 R >>'));
     object(id + 1, () => stream('/Type /XObject /Subtype /Image /Width ' + width + ' /Height ' + height +
-      ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode', bytes));
+      ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode', jpeg));
     const commands = textEncoder.encode('q\n' + [w, 0, 0, h, x, y].map(scalar).join(' ') + ' cm\n/Im0 Do\nQ\n');
     object(id + 2, () => stream('', commands));
-  });
+  }
   const start = length;
   add('xref\n0 ' + offsets.length + '\n0000000000 65535 f \n');
   for (const offset of offsets.slice(1)) add(String(offset).padStart(10, '0') + ' 00000 n \n');

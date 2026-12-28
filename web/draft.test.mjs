@@ -34,8 +34,10 @@ test('reject invalid drafts before decoding images', async () => {
 });
 
 test('paper choice preserves orientation and fits images without letterboxing', async () => {
-  const pages = [{ width: 900, height: 600, bytes: Uint8Array.of(255,216,255,217) }];
-  assert.match(await createPdf(pages, 'letter').text(), /\/MediaBox \[0 0 792 612\]/);
-  assert.match(await createPdf(pages, 'fit').text(), /\/MediaBox \[0 0 450 300\]/);
-  assert.throws(() => createPdf(pages, 'unknown'));
+  const pages = [{ width: 900, height: 600, jpeg: new Blob([Uint8Array.of(255,216,255,217)]) }];
+  const letter = await createPdf(pages, 'letter');
+  const fit = await createPdf(pages, 'fit');
+  assert.match(await letter.text(), /\/MediaBox \[0 0 792 612\]/);
+  assert.match(await fit.text(), /\/MediaBox \[0 0 450 300\]/);
+  await assert.rejects(createPdf(pages, 'unknown'));
 });

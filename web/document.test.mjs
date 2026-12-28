@@ -17,8 +17,8 @@ test('filename sanitation preserves readable Unicode and one extension', () => {
   assert.equal(pdfName('...'), 'ScanGlint.pdf');
 });
 test('PDF emits ordered image pages and byte offsets that resolve independently', async () => {
-  const bytes = Uint8Array.of(255, 216, 0, 188, 255, 217);
-  const pdf = createPdf([{ width: 100, height: 200, bytes }, { width: 200, height: 100, bytes }]);
+  const jpeg = new Blob([Uint8Array.of(255, 216, 0, 188, 255, 217)]);
+  const pdf = await createPdf([{ width: 100, height: 200, jpeg }, { width: 200, height: 100, jpeg }]);
   assert.equal(pdf.type, 'application/pdf');
   const body = Buffer.from(await pdf.arrayBuffer()).toString('latin1');
   assert.match(body, /\/Count 2 \/Kids \[3 0 R 6 0 R\]/);
@@ -31,8 +31,27 @@ test('PDF emits ordered image pages and byte offsets that resolve independently'
     const offset = Number(entry.slice(0, 10));
     assert.equal(body.slice(offset, offset + 7), (i + 1) + ' 0 obj');
   }
-  assert.throws(() => createPdf([]), RangeError);
-  assert.throws(() => createPdf([{ width: 0, height: 1, bytes }]), TypeError);
+  await assert.rejects(createPdf([]), RangeError);
+  await assert.rejects(createPdf([{ width: 0, height: 1, jpeg }]), TypeError);
+});
+
+test('PDF checks only the JPEG prefix and preserves each binary stream', async () => {
+  class Page extends Blob {
+    arrayBuffer() { assert.fail('Full page read'); }
+    slice(start, end) {
+      assert.deepEqual([start, end], [0, 2]);
+      return super.slice(start, end);
+    }
+  }
+  const bytes = Uint8Array.of(255, 216, 0, 188, 255, 217);
+  const page = { width: 100, height: 200, jpeg: new Page([bytes]) };
+  const pdf = await createPdf([page]);
+  const body = Buffer.from(await pdf.arrayBuffer());
+  assert.ok(body.includes(Buffer.concat([Buffer.from('/Length 6 >>\nstream\n'), bytes, Buffer.from('\nendstream')])));
+  for (const invalid of [[], [255], [255, 218]]) {
+    const jpeg = new Page([Uint8Array.from(invalid)], { type: 'image/jpeg' });
+    await assert.rejects(createPdf([{ ...page, jpeg }]), TypeError);
+  }
 });
 
 test('cleanup tones boost light paper and keep dark marks; original is unchanged', () => {
