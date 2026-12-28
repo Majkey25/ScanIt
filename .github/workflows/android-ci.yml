@@ -12,7 +12,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-ci-${{ github.ref }}
+  # Only first attempts on the same PR share a group. Keep reruns of the old workflow separate.
+  group: android-check-${{ github.run_attempt }}-${{ github.event_name == 'pull_request' && github.run_attempt == '1' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
