@@ -322,14 +322,13 @@ async function refreshLibrary() {
 async function exportPage(page, preset) {
   const [edge, quality] = presets[preset];
   if (preset === 'high' && !page.turns && page.filter === 'original' && !Object.values(page.crop).some(Boolean)) {
-    return { width: page.width, height: page.height, bytes: new Uint8Array(await page.source.arrayBuffer()) };
+    return { width: page.width, height: page.height, jpeg: page.source };
   }
   return withImage(page.source, async image => {
     const canvas = document.createElement('canvas');
     try {
       draw(page, image, canvas, edge);
-      const blob = await canvasBlob(canvas, quality);
-      return { width: canvas.width, height: canvas.height, bytes: new Uint8Array(await blob.arrayBuffer()) };
+      return { width: canvas.width, height: canvas.height, jpeg: await canvasBlob(canvas, quality) };
     } finally { release(canvas); }
   });
 }
@@ -343,7 +342,7 @@ $('save').onclick = async () => {
       notice('Preparing ' + (pdfPages.length + 1) + ' of ' + pages.length + '…', false, 'result');
       pdfPages.push(await exportPage(page, $('quality').value));
     }
-    const pdf = createPdf(pdfPages, $('paper').value);
+    const pdf = await createPdf(pdfPages, $('paper').value);
     const file = new File([pdf], pdfName($('filename').value), { type: pdf.type });
     prepared = { file, url: URL.createObjectURL(file) };
     $('download').href = prepared.url;
