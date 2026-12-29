@@ -487,6 +487,9 @@ JAR instead.
 
 ## Contributing and feedback
 
+See the [Android FAQ](docs/FAQ.md), [scan review checklist](docs/scan-review-checklist.md),
+and [accessibility checks](docs/accessibility.md).
+
 Contributions are welcome from anyone, including first-time Android developers.
 Send a focused fix from a fork, improve a translation, or help us reproduce a
 bug with a synthetic document. [Start with the contributor guide](CONTRIBUTING.md)

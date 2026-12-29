@@ -1,0 +1,14 @@
+name: Dependency context
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  context:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    uses: Majkey25/Project-Guard/.github/workflows/dependency-summary.yml@2a4753d4fc817369a382a6a635b7b456cc30ab7d
