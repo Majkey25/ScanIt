@@ -4,11 +4,12 @@ The canonical ScanGlint Privacy Policy is published at
 <https://majkey25.github.io/ScanIt/privacy.html>. Its source is
 [`docs/privacy.html`](docs/privacy.html).
 
-The stable GitHub edition has no ScanGlint account, advertising SDK, Billing
-SDK, first-party analytics, maintainer-operated document server, or
-generative-AI client. The Google Play edition and the clearly marked Ads +
-Premium GitHub prerelease use package `com.majkeylab.scanit` and include Google
-Mobile Ads, Google User Messaging Platform, and Google Play Billing.
+Since version 2.0.0, the Google Play and stable GitHub editions have no
+ScanGlint account, advertising or consent SDK, Billing SDK, first-party
+analytics, maintainer-operated document server, or generative-AI client.
+The advertising and purchase details below apply only to older Google Play
+versions and the archived Ads + Premium GitHub prerelease. Updating the app
+does not automatically cancel an existing Google Play subscription.
 
 Ordinary scanning, OCR, barcode detection, redaction, cleanup, signing, PDF
 creation, and image creation run on-device. Google Play services may download
@@ -18,13 +19,13 @@ limited diagnostic and usage telemetry described in
 ScanGlint does not send document pages, OCR text, saved files, signatures, or
 email content to a maintainer-operated service or advertising SDK.
 
-In the Ads + Premium edition, Google's advertising and consent SDKs may process
+In these legacy editions, Google's advertising and consent SDKs may process
 IP address, product interactions, diagnostics, Android advertising ID, app set
 ID, and related device identifiers for advertising, analytics, and fraud
 prevention. UMP requests consent where required and exposes Privacy options in
 App info. Google states that transmitted SDK data is encrypted in transit.
 
-Google Play Billing returns product identifiers, purchase state,
+In legacy editions, Google Play Billing returns product identifiers, purchase state,
 acknowledgement state, and purchase tokens needed to buy or restore monthly or
 lifetime Premium for the current Google Play account. ScanGlint does not receive
 payment-card details, does not log purchase tokens, and does not persist a local
@@ -69,4 +70,4 @@ retention and provider details, use the canonical policy linked above.
 
 The [web scanner](https://majkey25.github.io/ScanIt/app/) uses local JavaScript to process images, names and edits. It does not upload them or save new scans to site storage. The offline cache contains public interface files. Earlier optional IndexedDB scans share the majkey25.github.io origin. Open or delete them through Find older browser scans. Draft downloads contain uncropped pages without encryption. Selected file providers and sharing apps can keep or sync copies. GitHub Pages logs visitor IP addresses for security. See the [web privacy policy](https://majkey25.github.io/ScanIt/privacy.html#web).
 
-Last updated: 2026-12-26.
+Last updated: 2026-12-29.

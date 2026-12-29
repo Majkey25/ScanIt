@@ -16,14 +16,15 @@ Use this checklist when testing a ScanGlint change or reporting a scanning probl
 - Test a multi-page scan as well as a single page.
 - Note any filter that makes faint text harder to read.
 
-## PDF output
+## PDF and image output
 
 - Open the saved PDF and check page size and orientation.
 - Confirm that text remains sharp when zoomed in.
 - Check the file name and storage location.
 - Note the file size for a long document.
+- Export a page as JPEG and PNG. Check the image format, dimensions, and orientation.
 
 ## Sharing and privacy
 
-- Confirm that the share sheet sends the intended PDF only.
+- Confirm that the share sheet sends only the selected PDF or images.
 - [Redact screenshots and logs](https://github.com/Majkey25/ScanIt/blob/main/CONTRIBUTING.md#L57-L60) before sharing them. Remove file paths, content URIs, device identifiers, and credentials.

@@ -2,11 +2,13 @@
 
 ## What is ScanGlint?
 
-ScanGlint is a simple Android document scanner. You can scan pages, save them, and share the result as a PDF.
+ScanGlint scans documents on Android and the web. This guide covers the Android app. You can save and share a PDF or export pages as images.
 
 ## Where can I get the app?
 
-See the [installation guide](https://github.com/Majkey25/ScanIt/blob/main/README.md#install). For the GitHub edition, download the APK marked `GITHUB-FULL` from the [latest release](https://github.com/Majkey25/ScanIt/releases/latest).
+Install from [Google Play](https://play.google.com/store/apps/details?id=com.majkeylab.scanit) or download the APK marked `GITHUB-FULL` from the [latest GitHub release](https://github.com/Majkey25/ScanIt/releases/latest).
+
+You need Android 10 or later, at least 1.7 GB of device RAM, and Google Play services. See the [installation guide](https://github.com/Majkey25/ScanIt/blob/main/README.md#install).
 
 ## Why can’t I find a camera permission for ScanGlint?
 
@@ -22,7 +24,7 @@ Include your device model, Android version, ScanGlint version, the steps that re
 
 ## Where can I read about privacy and security?
 
-Read the [privacy policy](https://github.com/Majkey25/ScanIt/blob/main/PRIVACY.md) or [report a security problem privately](https://github.com/Majkey25/ScanIt/blob/main/SECURITY.md).
+Read the [privacy policy](https://majkey25.github.io/ScanIt/privacy.html) or [report a security problem privately](https://github.com/Majkey25/ScanIt/blob/main/SECURITY.md).
 
 ## How can I contribute?
 
