@@ -1,16 +1,16 @@
 # Frequently asked questions
 
-## What is ScanIt?
+## What is ScanGlint?
 
-ScanIt is a simple Android document scanner. You can scan pages, save them, and share the result as a PDF.
+ScanGlint is a simple Android document scanner. You can scan pages, save them, and share the result as a PDF.
 
 ## Where can I get the app?
 
-Check the README for the current download and installation options. If you install a build from GitHub, make sure it comes from the official repository releases.
+See the [installation guide](https://github.com/Majkey25/ScanIt/blob/main/README.md#install). For the GitHub edition, download the APK marked `GITHUB-FULL` from the [latest release](https://github.com/Majkey25/ScanIt/releases/latest).
 
-## Why does the app need camera permission?
+## Why can’t I find a camera permission for ScanGlint?
 
-The camera is used to capture document pages. If scanning does not start, check that camera permission is granted for ScanIt in your Android app settings, then restart the app.
+On Android, ScanGlint opens the Google ML Kit document scanner through Google Play services. ScanGlint does not request camera permission. If the scanner will not open, check that Google Play services is available. The first scan may need a connection to download the scanner module.
 
 ## How do I get a clearer scan?
 
@@ -18,12 +18,12 @@ Use even lighting, place the page on a contrasting flat surface, keep the phone 
 
 ## What should I include in a bug report?
 
-Include your device model, Android version, ScanIt version, the steps that reproduce the problem, what you expected, and what happened instead. Attach a sample scan only if it contains no private documents, names, or account details.
+Include your device model, Android version, ScanGlint version, the steps that reproduce the problem, what you expected, and what happened instead. Attach a sample scan only if it contains no private documents, names, or account details.
 
 ## Where can I read about privacy and security?
 
-See `PRIVACY.md` for privacy information and `SECURITY.md` for how to report a security problem.
+Read the [privacy policy](https://github.com/Majkey25/ScanIt/blob/main/PRIVACY.md) or [report a security problem privately](https://github.com/Majkey25/ScanIt/blob/main/SECURITY.md).
 
 ## How can I contribute?
 
-Read `CONTRIBUTING.md`, keep changes focused, and explain how you tested them on a device or emulator.
+Read the [contributor guide](https://github.com/Majkey25/ScanIt/blob/main/CONTRIBUTING.md), keep changes focused, and explain how you tested them on a device or emulator.

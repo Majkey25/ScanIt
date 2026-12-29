@@ -1,6 +1,6 @@
 # Scan review checklist
 
-Use this checklist when testing a ScanIt change or reporting a scanning problem. It covers capture, cleanup, PDF output, and sharing.
+Use this checklist when testing a ScanGlint change or reporting a scanning problem. It covers capture, cleanup, PDF output, and sharing.
 
 ## Capture
 
