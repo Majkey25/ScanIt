@@ -1,6 +1,6 @@
 # Scan review checklist
 
-Use this checklist when testing a ScanGlint change or reporting a scanning problem. It covers capture, cleanup, PDF output, and sharing.
+Use this checklist when testing a ScanGlint change or reporting a scanning problem. Start with a synthetic document. Never scan a private document for a test.
 
 ## Capture
 
@@ -26,5 +26,4 @@ Use this checklist when testing a ScanGlint change or reporting a scanning probl
 ## Sharing and privacy
 
 - Confirm that the share sheet sends the intended PDF only.
-- Remove personal documents from screenshots and test files.
-- State whether the test used a synthetic or sample document.
+- [Redact screenshots and logs](https://github.com/Majkey25/ScanIt/blob/main/CONTRIBUTING.md#L57-L60) before sharing them. Remove file paths, content URIs, device identifiers, and credentials.

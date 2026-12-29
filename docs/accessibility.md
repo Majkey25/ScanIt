@@ -13,4 +13,4 @@ ScanGlint should be usable with large system text, a screen reader, and one-hand
 
 ## Reporting a barrier
 
-When reporting an accessibility problem, include the device, Android version, assistive technology, and the steps that led to the barrier. Avoid attaching private documents. A blank test page or a redacted screenshot is usually enough to reproduce the issue.
+When reporting an accessibility problem, include the device, Android version, assistive technology, and the steps that led to the barrier. Use a blank page or a synthetic document. [Redact screenshots and logs](https://github.com/Majkey25/ScanIt/blob/main/CONTRIBUTING.md#L57-L60) before sharing them.

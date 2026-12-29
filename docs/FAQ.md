@@ -18,7 +18,7 @@ Use even lighting, place the page on a contrasting flat surface, keep the phone 
 
 ## What should I include in a bug report?
 
-Include your device model, Android version, ScanGlint version, the steps that reproduce the problem, what you expected, and what happened instead. Attach a sample scan only if it contains no private documents, names, or account details.
+Include your device model, Android version, ScanGlint version, the steps that reproduce the problem, what you expected, and what happened instead. Use only synthetic documents. Before sharing screenshots or logs, follow the [redaction instructions](https://github.com/Majkey25/ScanIt/blob/main/CONTRIBUTING.md#L57-L60).
 
 ## Where can I read about privacy and security?
 
