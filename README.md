@@ -428,7 +428,7 @@ Also see the [security policy](SECURITY.md) and [third-party notices](THIRD_PART
 
 ## Build
 
-Use JDK 17, Android SDK 37, NDK 28.2.13676358, Python 3 and
+Use JDK 17, Android SDK 37.1, NDK 28.2.13676358, Python 3 and
 [Blood 0.0.23](https://github.com/anomalyco/blood/releases/tag/v0.0.23).
 Put `blood` and Python on PATH. Gradle builds the ARM64 pixel filters from
 [`blood/`](blood/) and links the JNI adapter with the NDK. Other architectures

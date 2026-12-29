@@ -34,14 +34,15 @@ android {
     ndkVersion = "28.2.13676358"
     namespace = "com.majkeylab.scanit"
     compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "com.majkeylab.scanit"
         minSdk = 29
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 73
-        versionName = "3.5.0"
+        versionCode = 74
+        versionName = "3.5.1"
         buildConfigField("boolean", "ENABLE_DONATIONS", "false")
     }
 
@@ -147,7 +148,7 @@ android.sourceSets.getByName("main").jniLibs.directories.add(bloodJni.get().asFi
 tasks.named("preBuild") { dependsOn(buildBlood) }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
     androidTestImplementation(composeBom)
     implementation("androidx.activity:activity-compose:1.13.0")

@@ -1,5 +1,9 @@
 # Changelog
 
+## [3.5.1] - 2026-12-29
+
+* Update the Android interface libraries and build tools. Both editions still support Android 10 and later.
+
 ## [3.5.0] - 2026-12-27
 
 * Reorder pages with thumbnails, undo a move and save a separate copy. Search shows exact matches first and can also find similar spellings when text recognition misses an accent.
