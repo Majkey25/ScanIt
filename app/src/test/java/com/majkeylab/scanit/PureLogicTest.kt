@@ -901,6 +901,7 @@ class PureLogicTest {
         assertTrue(wrapper.contains("gradle-9.9.4-bin.zip"))
         assertTrue(wrapper.contains("b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b"))
         assertTrue(build.contains("compileSdk = 37"))
+        assertTrue(build.contains("compileSdkMinor = 1"))
         assertTrue(build.contains("androidx.compose:compose-bom:2026.12.00"))
         assertTrue(build.contains("androidx.core:core-ktx:1.19.1"))
         assertTrue(build.contains("androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.0"))

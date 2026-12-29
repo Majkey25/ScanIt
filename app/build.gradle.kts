@@ -34,6 +34,7 @@ android {
     ndkVersion = "28.2.13676358"
     namespace = "com.majkeylab.scanit"
     compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "com.majkeylab.scanit"

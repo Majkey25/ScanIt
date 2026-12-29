@@ -53,6 +53,13 @@ jobs:
           java-version: "17"
           problem-matcher: true
 
+      - name: Install Android SDK 37.1
+        if: steps.changes.outputs.skip_android != 'true'
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-37.1/android.jar" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1"
+          fi
+
       - name: Install Blood and the Android NDK
         if: steps.changes.outputs.skip_android != 'true'
         run: bash tools/setup-blood.sh
