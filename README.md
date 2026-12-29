@@ -377,7 +377,10 @@ source, release artifacts, and real-device workflows.
 
 ## Install
 
-Download the public GitHub APK from the [latest release](https://github.com/Majkey25/ScanIt/releases/latest): choose the asset whose name ends in `-GITHUB-FULL.apk`, not the `-PLAY-FULL.aab` bundle or the checksum file. ScanGlint supports Android 10 and newer.
+ScanGlint supports Android 10 and newer. Open the [latest stable release](https://github.com/Majkey25/ScanIt/releases/latest)
+and download the file ending in `-GITHUB-FULL.apk`. Check the download against
+`SHA256SUMS.txt`, then open the APK on your phone to install it. The
+`-PLAY-FULL.aab` bundle is for Google Play distribution.
 
 Google Play services may download the scanner and recognition modules before
 their first use. This repository builds the full GitHub and Google Play editions.

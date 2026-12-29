@@ -10,7 +10,7 @@ first so the maintainer can discuss the scope before you spend time on it.
 ## Run the contributor build
 
 Fork this repository on GitHub, clone your fork, and make a branch from current
-`main`. Use JDK 17 and Android SDK Platform 37. In Android Studio, open the
+`main`. Use JDK 17 and Android SDK Platform 37.1. In Android Studio, open the
 checkout and select the `internalDebug` variant. Or, from the repository root:
 
 ```sh
