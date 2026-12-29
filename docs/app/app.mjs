@@ -11,6 +11,7 @@ let pages = [];
 let active;
 let busy = false;
 let prepared;
+let previewReady = false;
 
 function notice(message, error = false, target = 'status') {
   $(target).classList.toggle('error', error);
@@ -121,7 +122,8 @@ function discard(page) {
   release(page.thumb.firstChild);
   page.thumb.remove();
 }
-function render() {
+function render({ orderOnly = false } = {}) {
+  if (!orderOnly) previewReady = false;
   document.body.classList.toggle('editing', !!active);
   $('intro').hidden = $('help').hidden = !!active;
   $('workspace').hidden = !active;
@@ -147,9 +149,14 @@ function render() {
     slider.previousElementSibling.textContent = slider.value + '%';
     slider.setAttribute('aria-valuetext', slider.value + '%');
   }
-  draw(active, active.preview, $('large'), 700);
+  if (!previewReady) {
+    draw(active, active.preview, $('large'), 700);
+    previewReady = true;
+  }
 }
 function changed() {
+  // An edit changes the preview even if drawing its thumbnail fails.
+  previewReady = false;
   invalidate();
   notice('');
   if (active) thumbnail(active);
@@ -178,6 +185,7 @@ async function add(files) {
   notice(skipped + limited, Boolean(failures || limited));
 }
 
+$('large').addEventListener('contextrestored', () => { previewReady = false; });
 $('take').onclick = () => $('camera').click();
 $('choose').onclick = () => $('files').click();
 for (const id of ['camera', 'files']) $(id).onchange = e => {
@@ -194,7 +202,7 @@ $('rotate').onclick = () => {
 for (const id of ['up', 'down']) $(id).onclick = () => {
   pages = moved(pages, pages.indexOf(active), id === 'up' ? -1 : 1);
   invalidate();
-  render();
+  render({ orderOnly: true });
   if ($(id).disabled) active.thumb.focus();
 };
 $('remove').onclick = () => {
