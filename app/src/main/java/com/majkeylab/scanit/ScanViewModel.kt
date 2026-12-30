@@ -4231,6 +4231,7 @@ internal class ScanViewModel(
         if (current.deletionInProgress) return null
         val entryId = selected.entryId ?: return null
         if (current.scans.none { it.cacheId == selected.cacheId && it.entryId == entryId }) return null
+        if (isAwaitingScannerResult()) completeScannerLaunch()
         return recentActionGate.begin(selected.cacheId, entryId)
     }
 

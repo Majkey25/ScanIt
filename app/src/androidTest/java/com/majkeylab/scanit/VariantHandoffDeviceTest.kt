@@ -476,6 +476,21 @@ class VariantHandoffDeviceTest {
     }
 
     @Test(timeout = 15_000)
+    fun lateScannerFailureCannotCancelARecentShare() = runBlocking {
+        withRestoreFixture { fixture ->
+            fixture.storage.activateCheckpointProvisional(fixture.cached)
+            val viewModel = fixture.restore(launchedScannerHandle())
+            val recent = awaitInitialScreen(viewModel) as ScreenState.Recent
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                assertTrue(viewModel.isAwaitingScannerResult())
+                val share = checkNotNull(viewModel.beginRecentShare(recent.scans.single()))
+                viewModel.scannerLaunchFailed(null)
+                assertTrue(viewModel.claimRecentShare(share))
+            }
+        }
+    }
+
+    @Test(timeout = 15_000)
     fun restoredScannerCallbackTakesPriorityOverRecentScans() = runBlocking {
         withRestoreFixture { fixture ->
             fixture.storage.activateCheckpointProvisional(fixture.cached)
