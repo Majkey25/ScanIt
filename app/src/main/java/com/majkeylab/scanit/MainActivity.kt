@@ -43,7 +43,6 @@ import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1050,45 +1049,34 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         shareCurrentScan(::pdfShareIntent)
     }
 
-    private fun shareRecent(cacheId: String, format: ShareFormat) {
+    private suspend fun shareRecent(cacheId: String, format: ShareFormat) {
         val action = viewModel.beginRecentShare(cacheId)
         if (action == null) {
             showToast(R.string.share_failed)
             return
         }
+        val scan = viewModel.recentScanForShare(action)
+        if (scan == null) {
+            if (viewModel.recentShareUnavailable(action)) showToast(R.string.share_failed)
+            return
+        }
         if (format == ShareFormat.Images) {
-            shareImages(
-                prepare = { viewModel.prepareRecentImageShare(action) },
-                claim = { viewModel.claimRecentShare(action) },
-            )
+            shareImages(scan) { viewModel.claimRecentShare(action) }
             return
         }
         val settings = viewModel.currentSettings()
-        lifecycleScope.launch {
-            val prepared =
-                try {
-                    withContext(Dispatchers.IO) {
-                        val scan = viewModel.recentScanForShare(action) ?: return@withContext null
-                        pdfShareIntent(this@MainActivity, scan, settings)
-                    }
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (_: Exception) {
-                    null
-                }
-            if (prepared == null) {
-                if (viewModel.recentShareUnavailable(action)) {
-                    showToast(R.string.share_failed)
-                }
-                return@launch
-            }
-            if (!viewModel.claimRecentShare(action)) {
-                return@launch
-            }
+        val intent =
             try {
-                if (!launchShareChooser(prepared)) {
-                    showToast(R.string.share_failed)
-                }
+                withContext(Dispatchers.IO) { pdfShareIntent(this@MainActivity, scan, settings) }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                if (viewModel.recentShareUnavailable(action)) showToast(R.string.share_failed)
+                return
+            }
+        if (viewModel.claimRecentShare(action)) {
+            try {
+                if (!launchShareChooser(intent)) showToast(R.string.share_failed)
             } catch (_: RuntimeException) {
                 showToast(R.string.share_failed)
             }
@@ -1096,84 +1084,44 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun shareCurrentImages() {
-        val action = viewModel.beginResultImageShare()
-        if (action == null) {
-            showToast(R.string.share_failed)
-            return
+        lifecycleScope.launch {
+            val request = viewModel.beginResultImageShare()
+            if (request == null) {
+                showToast(R.string.share_failed)
+                return@launch
+            }
+            val (action, scan) = request
+            shareImages(scan) { viewModel.claimResultImageShare(action) }
         }
-        shareImages(
-            prepare = { viewModel.prepareResultImageShare(action) },
-            claim = { viewModel.claimResultImageShare(action) },
-        )
     }
 
-    private fun shareImages(
-        prepare: suspend () -> PreparedResultImageShare?,
-        claim: () -> Boolean,
-    ) {
+    private suspend fun shareImages(scan: SavedScan, claim: () -> Boolean) {
         val settings = viewModel.currentSettings()
-        lifecycleScope.launch {
-            val prepared =
-                try {
-                    prepare()
-                } catch (cancellation: CancellationException) {
-                    claim()
-                    throw cancellation
-                } catch (_: Exception) {
-                    null
-                }
-            if (prepared == null) {
-                if (claim()) showToast(R.string.share_failed)
-                return@launch
-            }
-            val payload =
-                try {
-                    withContext(Dispatchers.IO) {
-                        val intent =
-                            prepared.privateCopies?.let { copies ->
-                                imageShareIntent(this@MainActivity, copies, settings)
-                            } ?: imageShareIntent(this@MainActivity, prepared.scan.cached, settings)
-                        if (
-                            prepared.privateCopies != null &&
-                                !markPreparedImageShareLaunched(prepared.privateCopies)
-                        ) {
-                            error("Prepared image share could not be leased")
-                        }
-                        intent
+        var claimed = false
+        try {
+            launchImageShare(
+                prepare = { cancelled ->
+                    when (resultImageShareMode(scan)) {
+                        ResultImageShareMode.PrivateCopies -> prepareImageShareCopies(this, scan, cancelled)
+                        ResultImageShareMode.CachedPages -> null
+                        ResultImageShareMode.Unavailable -> error("Image share unavailable")
                     }
-                } catch (cancellation: CancellationException) {
-                    prepared.privateCopies?.let { copies ->
-                        withContext(NonCancellable + Dispatchers.IO) {
-                            cleanupPreparedImageShare(copies)
-                        }
+                },
+                payload = { copies ->
+                    if (copies == null) imageShareIntent(this, scan.cached, settings)
+                    else imageShareIntent(this, copies, settings)
+                },
+                launch = { intent ->
+                    claimed = claim()
+                    claimed && launchShareChooser(intent).also { launched ->
+                        if (!launched) showToast(R.string.share_failed)
                     }
-                    claim()
-                    throw cancellation
-                } catch (_: Exception) {
-                    prepared.privateCopies?.let { copies ->
-                        withContext(Dispatchers.IO) { cleanupPreparedImageShare(copies) }
-                    }
-                    if (claim()) showToast(R.string.share_failed)
-                    return@launch
-                }
-            if (!claim()) {
-                prepared.privateCopies?.let { copies ->
-                    withContext(Dispatchers.IO) { cleanupPreparedImageShare(copies) }
-                }
-                return@launch
-            }
-            val chooserLaunched =
-                try {
-                    launchShareChooser(payload)
-                } catch (_: RuntimeException) {
-                    false
-                }
-            if (!chooserLaunched) {
-                prepared.privateCopies?.let { copies ->
-                    lifecycleScope.launch(Dispatchers.IO) { cleanupPreparedImageShare(copies) }
-                }
-                showToast(R.string.share_failed)
-            }
+                },
+            )
+        } catch (failure: Exception) {
+            val current = claimed || claim()
+            if (failure is CancellationException) throw failure
+            if (current) showToast(R.string.share_failed)
         }
     }
 

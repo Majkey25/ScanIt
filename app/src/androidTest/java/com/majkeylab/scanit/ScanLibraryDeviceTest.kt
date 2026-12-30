@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.time.Instant
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -74,6 +75,39 @@ class ScanLibraryDeviceTest {
             assertEquals(listOf(2), selected)
             assertEquals(0, reads)
         }
+    }
+
+    @Test fun choosingAnotherScanCancelsPendingShareEvenWhenTheNewDialogIsDismissed() {
+        val scans = listOf("Notes", "Invoice").map { name ->
+            RecentScan(name, name, Instant.EPOCH, 1, 200, File(context.cacheDir, "$name.jpg"))
+        }
+        var started = false
+        var cancelled = false
+        compose.setContent {
+            ScanItApp(
+                state = ScreenState.Recent(scans), settings = AppSettings(), language = AppLanguage.System,
+                defaultEmailSubjects = emptySet(), onScan = {}, onSaveSettings = { _, _ -> },
+                onLanguageChange = {}, onPdfFolderSelected = { _, _, _ -> }, onPdfFolderCleared = {},
+                onRecent = {}, onOpenRecent = {}, onDeleteRecent = {},
+                onLoadThumbnail = { null }, onSelectResultPage = {}, onNavigateBack = {},
+                onShareRecent = { id, format ->
+                    assertEquals("Notes", id)
+                    assertEquals(ShareFormat.Images, format)
+                    started = true
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        cancelled = true
+                    }
+                },
+            )
+        }
+        compose.onNodeWithContentDescription(context.getString(R.string.share_named_scan, "Notes")).performClick()
+        compose.onNodeWithText(context.getString(R.string.send_images)).performClick()
+        compose.runOnIdle { assertTrue(started) }
+        compose.onNodeWithContentDescription(context.getString(R.string.share_named_scan, "Invoice")).performClick()
+        compose.onNodeWithText(context.getString(R.string.cancel)).performClick()
+        compose.runOnIdle { assertTrue(cancelled) }
     }
 
     @Test fun aFreshPdfIsReadableThroughAReadOnlyGrantAndInvalidInputIsRejected() = runBlocking {

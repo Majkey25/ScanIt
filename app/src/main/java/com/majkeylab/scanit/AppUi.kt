@@ -29,11 +29,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -88,6 +90,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.produceState
@@ -136,6 +139,7 @@ import java.io.IOException
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -166,7 +170,7 @@ internal fun ScanItApp(
     onPdfFolderCleared: ((Result<UiMessage?>) -> Unit) -> Unit,
     onRecent: () -> Unit,
     onOpenRecent: (String) -> Unit,
-    onShareRecent: (String, ShareFormat) -> Unit,
+    onShareRecent: suspend (String, ShareFormat) -> Unit,
     onDeleteRecent: (OutputDeleteRequest) -> Unit,
     onLoadThumbnail: suspend (File) -> Bitmap?,
     onLoadResultPreview: suspend (File, Int) -> Bitmap? = { _, _ -> null },
@@ -2282,20 +2286,22 @@ private fun SecondaryResultActions(
         }
     } else {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OutlinedButton(
                 onClick = { onOpenPdf?.invoke() },
                 enabled = onOpenPdf != null && enabled,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).fillMaxHeight(),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
             ) {
                 ActionButtonContent(R.drawable.ic_pdf, R.string.open_pdf_in_viewer)
             }
             OutlinedButton(
                 onClick = { onPrint?.invoke() },
                 enabled = onPrint != null && enabled,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).fillMaxHeight(),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
             ) {
                 ActionButtonContent(R.drawable.ic_print, R.string.print_document)
             }
@@ -3289,12 +3295,13 @@ private fun RecentScreen(
     state: ScreenState.Recent,
     onNewScan: () -> Unit,
     onOpen: (String) -> Unit,
-    onShare: (String, ShareFormat) -> Unit,
+    onShare: suspend (String, ShareFormat) -> Unit,
     onDelete: (OutputDeleteRequest) -> Unit,
     onLoadThumbnail: suspend (File) -> Bitmap?,
     onOpenFiles: (DocumentImportAction) -> Unit,
     onSettings: () -> Unit,
 ) {
+    val shareScope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var order by rememberSaveable { mutableStateOf(ScanOrder.Newest) }
     val visible = remember(state.scans, query, order) { state.scans.visibleScans(query, order) }
@@ -3358,7 +3365,8 @@ private fun RecentScreen(
                     RecentScanRow(
                         scan = scan,
                         onOpen = onOpen,
-                        onShare = onShare,
+                        onChooseFormat = { shareScope.coroutineContext.cancelChildren() },
+                        onShare = { cacheId, format -> shareScope.launch { onShare(cacheId, format) } },
                         onDelete = onDelete,
                         onLoadThumbnail = onLoadThumbnail,
                         deletionInProgress = state.deletionInProgress,
@@ -3460,12 +3468,17 @@ private fun LazyListScope.documentTools(
 private fun RecentScanRow(
     scan: RecentScan,
     onOpen: (String) -> Unit,
+    onChooseFormat: () -> Unit,
     onShare: (String, ShareFormat) -> Unit,
     onDelete: (OutputDeleteRequest) -> Unit,
     onLoadThumbnail: suspend (File) -> Bitmap?,
     deletionInProgress: Boolean,
 ) {
     var showShareDialog by remember(scan.entryId) { mutableStateOf(false) }
+    val chooseFormat = {
+        onChooseFormat()
+        showShareDialog = true
+    }
     var menuExpanded by remember(scan.entryId) { mutableStateOf(false) }
     var showDeleteDialog by remember(scan.entryId) { mutableStateOf(false) }
     val deleteTargets =
@@ -3520,7 +3533,7 @@ private fun RecentScanRow(
                 Text(stringResource(status), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary)
             }
-            IconButton(onClick = { showShareDialog = true }, enabled = !deletionInProgress) {
+            IconButton(onClick = chooseFormat, enabled = !deletionInProgress) {
                 Icon(painterResource(R.drawable.ic_share), stringResource(R.string.share_named_scan, scan.displayName))
             }
             Box {
@@ -3554,7 +3567,7 @@ private fun RecentScanRow(
                         enabled = !deletionInProgress,
                         onClick = {
                             menuExpanded = false
-                            showShareDialog = true
+                            chooseFormat()
                         },
                     )
                     DropdownMenuItem(
