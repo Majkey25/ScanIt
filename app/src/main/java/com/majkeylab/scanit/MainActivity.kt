@@ -1049,8 +1049,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         shareCurrentScan(::pdfShareIntent)
     }
 
-    private suspend fun shareRecent(cacheId: String, format: ShareFormat) {
-        val action = viewModel.beginRecentShare(cacheId)
+    private suspend fun shareRecent(selected: RecentScan, format: ShareFormat) {
+        val action = viewModel.beginRecentShare(selected)
         if (action == null) {
             showToast(R.string.share_failed)
             return

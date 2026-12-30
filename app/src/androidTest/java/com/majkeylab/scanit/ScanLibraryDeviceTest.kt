@@ -33,10 +33,10 @@ class ScanLibraryDeviceTest {
         val commonPrefix = "a".repeat(250)
         val scans = listOf("Notes", "Invoice").mapIndexed { index, name ->
             RecentScan("Scan_$index", name, Instant.EPOCH, 1, 200, pages[index],
-                imageNames = listOf("$commonPrefix$index.jpg"))
+                entryId = "entry-$index", imageNames = listOf("$commonPrefix$index.jpg"))
         }
         val screen = mutableStateOf<ScreenState>(ScreenState.Recent(scans))
-        val shared = mutableListOf<Pair<String, ShareFormat>>()
+        val shared = mutableListOf<Pair<RecentScan, ShareFormat>>()
         val selected = mutableListOf<Int>()
         var reads = 0
         compose.setContent {
@@ -45,7 +45,7 @@ class ScanLibraryDeviceTest {
                 defaultEmailSubjects = emptySet(), onScan = {}, onSaveSettings = { _, _ -> },
                 onLanguageChange = {}, onPdfFolderSelected = { _, _, _ -> }, onPdfFolderCleared = {},
                 onRecent = {}, onOpenRecent = {}, onDeleteRecent = {},
-                onShareRecent = { id, format -> shared += id to format },
+                onShareRecent = { scan, format -> shared += scan to format },
                 onLoadThumbnail = { null }, onSelectResultPage = { selected += it }, onNavigateBack = {},
                 onLoadResultImageDimensions = { reads += it.size; null },
             )
@@ -61,7 +61,7 @@ class ScanLibraryDeviceTest {
         share.performClick()
         compose.onNodeWithText(context.getString(R.string.send_images)).performClick()
         compose.runOnIdle {
-            assertEquals(listOf("Scan_1" to ShareFormat.Pdf, "Scan_1" to ShareFormat.Images), shared)
+            assertEquals(listOf(scans[1] to ShareFormat.Pdf, scans[1] to ShareFormat.Images), shared)
             screen.value = ScreenState.Result(
                 scan = SavedScan(CachedScan("Scan_1", pages, File(context.cacheDir, "test.pdf")),
                     savedImages = emptyList(), savedPdf = null),
@@ -90,8 +90,8 @@ class ScanLibraryDeviceTest {
                 onLanguageChange = {}, onPdfFolderSelected = { _, _, _ -> }, onPdfFolderCleared = {},
                 onRecent = {}, onOpenRecent = {}, onDeleteRecent = {},
                 onLoadThumbnail = { null }, onSelectResultPage = {}, onNavigateBack = {},
-                onShareRecent = { id, format ->
-                    assertEquals("Notes", id)
+                onShareRecent = { scan, format ->
+                    assertEquals("Notes", scan.cacheId)
                     assertEquals(ShareFormat.Images, format)
                     started = true
                     try {

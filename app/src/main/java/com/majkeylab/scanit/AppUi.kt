@@ -170,7 +170,7 @@ internal fun ScanItApp(
     onPdfFolderCleared: ((Result<UiMessage?>) -> Unit) -> Unit,
     onRecent: () -> Unit,
     onOpenRecent: (String) -> Unit,
-    onShareRecent: suspend (String, ShareFormat) -> Unit,
+    onShareRecent: suspend (RecentScan, ShareFormat) -> Unit,
     onDeleteRecent: (OutputDeleteRequest) -> Unit,
     onLoadThumbnail: suspend (File) -> Bitmap?,
     onLoadResultPreview: suspend (File, Int) -> Bitmap? = { _, _ -> null },
@@ -3295,7 +3295,7 @@ private fun RecentScreen(
     state: ScreenState.Recent,
     onNewScan: () -> Unit,
     onOpen: (String) -> Unit,
-    onShare: suspend (String, ShareFormat) -> Unit,
+    onShare: suspend (RecentScan, ShareFormat) -> Unit,
     onDelete: (OutputDeleteRequest) -> Unit,
     onLoadThumbnail: suspend (File) -> Bitmap?,
     onOpenFiles: (DocumentImportAction) -> Unit,
@@ -3366,7 +3366,7 @@ private fun RecentScreen(
                         scan = scan,
                         onOpen = onOpen,
                         onChooseFormat = { shareScope.coroutineContext.cancelChildren() },
-                        onShare = { cacheId, format -> shareScope.launch { onShare(cacheId, format) } },
+                        onShare = { selected, format -> shareScope.launch { onShare(selected, format) } },
                         onDelete = onDelete,
                         onLoadThumbnail = onLoadThumbnail,
                         deletionInProgress = state.deletionInProgress,
@@ -3469,7 +3469,7 @@ private fun RecentScanRow(
     scan: RecentScan,
     onOpen: (String) -> Unit,
     onChooseFormat: () -> Unit,
-    onShare: (String, ShareFormat) -> Unit,
+    onShare: (RecentScan, ShareFormat) -> Unit,
     onDelete: (OutputDeleteRequest) -> Unit,
     onLoadThumbnail: suspend (File) -> Bitmap?,
     deletionInProgress: Boolean,
@@ -3586,8 +3586,8 @@ private fun RecentScanRow(
     if (showShareDialog && !deletionInProgress) {
         ShareFormatDialog(
             onDismiss = { showShareDialog = false },
-            onPdf = { onShare(scan.cacheId, ShareFormat.Pdf) },
-            onImages = { onShare(scan.cacheId, ShareFormat.Images) },
+            onPdf = { onShare(scan, ShareFormat.Pdf) },
+            onImages = { onShare(scan, ShareFormat.Images) },
         )
     }
     if (showDeleteDialog) {
