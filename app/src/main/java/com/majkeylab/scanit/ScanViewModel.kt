@@ -4223,8 +4223,9 @@ internal class ScanViewModel(
     fun beginRecentShare(selected: RecentScan): RecentAction? {
         val current = mutableState.value as? ScreenState.Recent ?: return null
         if (current.deletionInProgress) return null
-        if (current.scans.none { it.cacheId == selected.cacheId && it.entryId == selected.entryId }) return null
-        return recentActionGate.begin(selected.cacheId, selected.entryId)
+        val entryId = selected.entryId ?: return null
+        if (current.scans.none { it.cacheId == selected.cacheId && it.entryId == entryId }) return null
+        return recentActionGate.begin(selected.cacheId, entryId)
     }
 
     suspend fun recentScanForShare(action: RecentAction): SavedScan? =

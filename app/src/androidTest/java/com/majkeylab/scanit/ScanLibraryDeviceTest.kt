@@ -55,7 +55,14 @@ class ScanLibraryDeviceTest {
         compose.onNodeWithText("Notes").assertDoesNotExist()
         val share = compose.onNodeWithContentDescription(context.getString(R.string.share_named_scan, "Invoice"))
         share.performClick()
-        compose.onNodeWithText(context.getString(R.string.cancel)).performClick()
+        compose.runOnIdle {
+            screen.value = ScreenState.Recent(listOf(scans[1].copy(entryId = "replacement")))
+        }
+        compose.onNodeWithText(context.getString(R.string.send_pdf)).assertDoesNotExist()
+        compose.runOnIdle {
+            assertTrue(shared.isEmpty())
+            screen.value = ScreenState.Recent(scans)
+        }
         share.performClick()
         compose.onNodeWithText(context.getString(R.string.send_pdf)).performClick()
         share.performClick()
@@ -79,7 +86,7 @@ class ScanLibraryDeviceTest {
 
     @Test fun choosingAnotherScanCancelsPendingShareEvenWhenTheNewDialogIsDismissed() {
         val scans = listOf("Notes", "Invoice").map { name ->
-            RecentScan(name, name, Instant.EPOCH, 1, 200, File(context.cacheDir, "$name.jpg"))
+            RecentScan(name, name, Instant.EPOCH, 1, 200, File(context.cacheDir, "$name.jpg"), entryId = name)
         }
         var started = false
         var cancelled = false
