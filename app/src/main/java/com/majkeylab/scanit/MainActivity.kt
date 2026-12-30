@@ -588,6 +588,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun handleScannerResult(activityResult: ActivityResult) {
+        if (!viewModel.isAwaitingScannerResult()) return
         when (activityResult.resultCode) {
             Activity.RESULT_CANCELED -> {
                 if (scannerIntentSenderFailed(

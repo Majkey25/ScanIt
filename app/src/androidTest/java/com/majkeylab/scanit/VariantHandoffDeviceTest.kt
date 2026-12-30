@@ -448,12 +448,22 @@ class VariantHandoffDeviceTest {
             assertEquals(listOf(fixture.cached.baseName), recent.scans.map(RecentScan::cacheId))
             assertNull(viewModel.scannerRequest.value)
             assertTrue(viewModel.canImportDocuments())
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                assertTrue(viewModel.isAwaitingScannerResult())
+                viewModel.openRecentScan(fixture.cached.baseName)
+                assertFalse(viewModel.isAwaitingScannerResult())
+                viewModel.scannerLaunchFailed(null)
+            }
+            val result = withTimeout(5_000) { viewModel.state.filterIsInstance<ScreenState.Result>().first() }
+            assertEquals(fixture.cached.entryId, result.scan.cached.entryId)
+            assertEquals(fixture.cached.baseName, fixture.settings.activeResultCacheId())
         }
     }
 
     @Test(timeout = 15_000)
     fun restoredScannerCallbackTakesPriorityOverRecentScans() = runBlocking {
         withRestoreFixture { fixture ->
+            fixture.storage.activateCheckpointProvisional(fixture.cached)
             val handle = SavedStateHandle(mapOf(
                 "screen_route" to "scanner",
                 "scanner_launch_stage" to ScannerLaunchStage.Launched.name,

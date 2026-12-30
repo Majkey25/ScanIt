@@ -1591,6 +1591,8 @@ internal class ScanViewModel(
     fun isScannerLaunchCurrent(requestGeneration: Long): Boolean =
         scannerLaunchGate.isPreparing(requestGeneration)
 
+    fun isAwaitingScannerResult(): Boolean = scannerLaunchGate.stage == ScannerLaunchStage.Launched
+
     fun scannerLaunched(requestGeneration: Long) {
         if (scannerLaunchGate.markLaunched(requestGeneration)) {
             persistScannerStage()
@@ -1600,8 +1602,10 @@ internal class ScanViewModel(
     // A failed IntentSender is reported as an activity result, without the preparation ID.
     fun scannerLaunchFailed(requestGeneration: Long?) {
         scannerCallbackGate.submit {
-            if (cleanWhiteboardApplyJob?.isActive == true) return@submit
-            if (requestGeneration != null && !scannerLaunchGate.isPreparing(requestGeneration)) return@submit
+            if (cleanWhiteboardApplyJob?.isActive == true || processingJob?.isActive == true) return@submit
+            if (requestGeneration == null) {
+                if (!isAwaitingScannerResult()) return@submit
+            } else if (!scannerLaunchGate.isPreparing(requestGeneration)) return@submit
             completeScannerLaunch()
             refreshRecentScreen(if (automaticScannerLaunch) null else UiMessage(R.string.scanner_launch_error))
         }
@@ -4367,10 +4371,8 @@ internal class ScanViewModel(
                     }
                     RestoredRoute.Scanner -> {
                         fun restoreScanner() {
-                            // Android may restore our task without returning a scanner result.
-                            // A pending result can still take priority through scannerCallbackGate.
-                            if (scannerLaunchGate.stage == ScannerLaunchStage.Launched) {
-                                completeScannerLaunch()
+                            // Keep accepting a pending result until the user chooses another action.
+                            if (isAwaitingScannerResult()) {
                                 pendingRecent = ScreenState.Recent(emptyList())
                             } else {
                                 publishScannerRequest()
@@ -4733,6 +4735,7 @@ internal class ScanViewModel(
         keepOutputChange: Boolean = false,
         keepExternalActivityState: Boolean = false,
     ): Long {
+        if (!keepExternalActivityState && isAwaitingScannerResult()) completeScannerLaunch()
         invalidateDocumentAction(
             OcrSnapshotInvalidation.RouteMutation,
             keepTextExport = keepExternalActivityState,
