@@ -439,10 +439,7 @@ class VariantHandoffDeviceTest {
     fun restoredScannerWithoutAResultLeavesDocumentToolsAvailable() = runBlocking {
         withRestoreFixture { fixture ->
             fixture.storage.activateCheckpointProvisional(fixture.cached)
-            val handle = SavedStateHandle(mapOf(
-                "screen_route" to "scanner",
-                "scanner_launch_stage" to ScannerLaunchStage.Launched.name,
-            ))
+            val handle = launchedScannerHandle()
             val viewModel = fixture.restore(handle)
             val recent = awaitInitialScreen(viewModel) as ScreenState.Recent
             assertEquals(listOf(fixture.cached.baseName), recent.scans.map(RecentScan::cacheId))
@@ -461,13 +458,28 @@ class VariantHandoffDeviceTest {
     }
 
     @Test(timeout = 15_000)
+    fun choosingFilesRetiresTheRestoredScannerBeforePickerReturns() = runBlocking {
+        withRestoreFixture { fixture ->
+            fixture.storage.activateCheckpointProvisional(fixture.cached)
+            val handle = launchedScannerHandle()
+            val viewModel = fixture.restore(handle)
+            val recent = awaitInitialScreen(viewModel) as ScreenState.Recent
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                assertTrue(viewModel.isAwaitingScannerResult())
+                assertTrue(viewModel.beginDocumentPicker())
+                assertFalse(viewModel.isAwaitingScannerResult())
+                assertEquals(ScannerLaunchStage.Idle.name, handle.get<String>("scanner_launch_stage"))
+                viewModel.scannerLaunchFailed(null)
+                assertEquals(recent, viewModel.state.value)
+            }
+        }
+    }
+
+    @Test(timeout = 15_000)
     fun restoredScannerCallbackTakesPriorityOverRecentScans() = runBlocking {
         withRestoreFixture { fixture ->
             fixture.storage.activateCheckpointProvisional(fixture.cached)
-            val handle = SavedStateHandle(mapOf(
-                "screen_route" to "scanner",
-                "scanner_launch_stage" to ScannerLaunchStage.Launched.name,
-            ))
+            val handle = launchedScannerHandle()
             val error = UiMessage(R.string.scanner_result_error)
             val viewModel = fixture.restore(handle) { it.scannerResultFailed(error) }
             assertEquals(ScreenState.Failure(error), awaitInitialScreen(viewModel))
@@ -545,6 +557,11 @@ class VariantHandoffDeviceTest {
             assertEquals(listOf(fixture.cached.baseName), afterCancellation.scans.map(RecentScan::cacheId))
         }
     }
+
+    private fun launchedScannerHandle() = SavedStateHandle(mapOf(
+        "screen_route" to "scanner",
+        "scanner_launch_stage" to ScannerLaunchStage.Launched.name,
+    ))
 
     private fun resultRestoreHandle(cacheId: String) = SavedStateHandle(mapOf(
         "screen_route" to "result",

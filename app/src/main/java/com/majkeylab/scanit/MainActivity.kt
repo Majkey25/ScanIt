@@ -494,7 +494,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun openDocuments(action: DocumentImportAction) {
-        if (launchedDocumentImport != null || pendingDocumentImport != null || !viewModel.canImportDocuments()) return
+        if (launchedDocumentImport != null || pendingDocumentImport != null || !viewModel.beginDocumentPicker()) return
         launchedDocumentImport = action
         try {
             documentImportLauncher.launch(action.mimeTypes)

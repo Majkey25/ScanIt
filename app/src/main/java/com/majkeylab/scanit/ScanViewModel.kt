@@ -1656,6 +1656,12 @@ internal class ScanViewModel(
                 else -> false
             }
 
+    fun beginDocumentPicker(): Boolean {
+        if (!canImportDocuments()) return false
+        completeScannerLaunch()
+        return true
+    }
+
     fun importDocuments(uris: List<Uri>, action: DocumentImportAction): Boolean {
         val current = mutableState.value
         if (current is ScreenState.Result && current.resultActionsBlocked ||
