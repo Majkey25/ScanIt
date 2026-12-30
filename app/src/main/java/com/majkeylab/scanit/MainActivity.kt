@@ -53,7 +53,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
-// Only an explicit scan may wait for Play services to install the scanner.
+// Cold starts must not wait for a scanner download. New scan can try for longer.
 private const val AUTO_SCAN_TIMEOUT_MS = 2_000L
 private const val NEW_SCAN_TIMEOUT_MS = 15_000L
 
@@ -539,7 +539,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     if (automatic) {
                         val modules = ModuleInstall.getClient(applicationContext)
                         val ready = modules.areModulesAvailable(scanner).awaitScannerResult()
-                        if (ready?.areModulesAvailable() != true) return@withTimeoutOrNull null
+                            ?: return@withTimeoutOrNull null
+                        if (!ready.areModulesAvailable()) {
+                            modules.deferredInstall(scanner)
+                            return@withTimeoutOrNull null
+                        }
                     }
                     if (!viewModel.isScannerLaunchCurrent(requestGeneration)) return@withTimeoutOrNull null
                     scanner.getStartScanIntent(this@MainActivity).awaitScannerResult()
