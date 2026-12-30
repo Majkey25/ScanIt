@@ -82,11 +82,10 @@
     <string name="unknown_output_confirm_title">將匯出標示為已檢查？</string>
     <string name="unknown_output_confirm_body">請手動檢查所選資料夾，可能仍有未識別的外部檔案。這只會清除 ScanGlint 的本機警告，不會刪除任何檔案。</string>
     <string name="unknown_output_confirm">我已檢查</string>
-    <string name="save_now">立即儲存</string>
-    <string name="saving_now">儲存中…</string>
-    <string name="save_pdf_now">PDF</string>
-    <string name="save_images_now">圖片</string>
-    <string name="save_pdf_and_images_now">兩者都儲存</string>
+    <string name="share">分享</string>
+    <string name="save_pdf_file">儲存 PDF</string>
+    <string name="save_image_files">儲存圖片</string>
+    <string name="file_not_saved_yet">此檔案尚未儲存。</string>
     <string name="recent_scans">最近的掃描</string>
     <string name="open_recent_scans">開啟最近的掃描</string>
     <string name="recent_scans_temporary">最近的預覽是暫時的。</string>

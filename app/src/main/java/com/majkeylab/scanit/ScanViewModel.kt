@@ -1109,35 +1109,14 @@ internal class ScanViewModel(
             }
     }
 
-    fun beginResultImageShare(): RecentAction? {
+    fun beginResultImageShare(): Pair<RecentAction, SavedScan>? {
         val current = mutableState.value as? ScreenState.Result ?: return null
         val entryId = current.scan.cached.entryId ?: return null
         if (current.resultActionsBlocked || current.scan.cached.pages.isEmpty()) return null
         val action = resultImageShareGate.begin(current.scan.cached.baseName, entryId)
         mutableState.value = current.copy(imageSharePreparationInProgress = true)
-        return action
+        return action to current.scan
     }
-
-    suspend fun prepareResultImageShare(action: RecentAction): PreparedResultImageShare? =
-        (mutableState.value as? ScreenState.Result)?.let { current ->
-            if (!isResultImageShareCurrent(action, current)) return@let null
-            withContext(Dispatchers.IO) {
-                val operationContext = currentCoroutineContext()
-                val mode = resultImageShareMode(current.scan)
-                val copies =
-                    when (mode) {
-                        ResultImageShareMode.PrivateCopies ->
-                            prepareImageShareCopies(
-                                getApplication<Application>(),
-                                current.scan,
-                                isCancelled = { !operationContext.isActive },
-                            )
-                        ResultImageShareMode.CachedPages -> null
-                        ResultImageShareMode.Unavailable -> return@withContext null
-                    }
-                PreparedResultImageShare(current.scan, copies)
-            }
-        }
 
     fun claimResultImageShare(action: RecentAction): Boolean {
         val current = mutableState.value as? ScreenState.Result ?: return false
@@ -1151,13 +1130,6 @@ internal class ScanViewModel(
         }
         mutableState.value = current.copy(imageSharePreparationInProgress = false)
         return true
-    }
-
-    fun resultImageShareFailed(action: RecentAction) {
-        val current = mutableState.value as? ScreenState.Result ?: return
-        if (!isResultImageShareCurrent(action, current)) return
-        resultImageShareGate.invalidate()
-        mutableState.value = current.copy(imageSharePreparationInProgress = false)
     }
 
     private fun beginOutputTreePicker(kind: OutputChangeKind) {
@@ -1387,15 +1359,6 @@ internal class ScanViewModel(
             mutableState.value = current.copy(outputChangeInProgress = false)
         }
     }
-
-    private fun isResultImageShareCurrent(
-        action: RecentAction,
-        current: ScreenState.Result,
-    ): Boolean =
-        resultImageShareGate.isCurrent(
-            action,
-            listOf(current.scan.cached.baseName to current.scan.cached.entryId),
-        )
 
     fun refreshAfterShareCleanup() {
         if (mutableState.value !is ScreenState.Result && mutableState.value !is ScreenState.Recent) {
@@ -4257,11 +4220,12 @@ internal class ScanViewModel(
             }
     }
 
-    fun beginRecentShare(cacheId: String): RecentAction? {
+    fun beginRecentShare(selected: RecentScan): RecentAction? {
         val current = mutableState.value as? ScreenState.Recent ?: return null
         if (current.deletionInProgress) return null
-        val scan = current.scans.firstOrNull { it.cacheId == cacheId } ?: return null
-        return recentActionGate.begin(cacheId, scan.entryId)
+        val entryId = selected.entryId ?: return null
+        if (current.scans.none { it.cacheId == selected.cacheId && it.entryId == entryId }) return null
+        return recentActionGate.begin(selected.cacheId, entryId)
     }
 
     suspend fun recentScanForShare(action: RecentAction): SavedScan? =

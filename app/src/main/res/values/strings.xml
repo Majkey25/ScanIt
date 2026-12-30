@@ -82,11 +82,10 @@
     <string name="unknown_output_confirm_title">Mark export as reviewed?</string>
     <string name="unknown_output_confirm_body">Check the selected folder manually. An unidentified external file may remain. This only clears ScanGlint’s local warning; it does not delete any file.</string>
     <string name="unknown_output_confirm">I checked</string>
-    <string name="save_now">Save now</string>
-    <string name="saving_now">Saving…</string>
-    <string name="save_pdf_now">PDF</string>
-    <string name="save_images_now">Images</string>
-    <string name="save_pdf_and_images_now">Save both</string>
+    <string name="share">Share</string>
+    <string name="save_pdf_file">Save PDF</string>
+    <string name="save_image_files">Save images</string>
+    <string name="file_not_saved_yet">This file isn’t saved yet.</string>
     <string name="recent_scans">Recent scans</string>
     <string name="open_recent_scans">Open recent scans</string>
     <string name="recent_scans_temporary">Recent previews are temporary.</string>

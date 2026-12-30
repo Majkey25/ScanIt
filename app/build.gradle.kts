@@ -41,8 +41,8 @@ android {
         minSdk = 29
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 74
-        versionName = "3.5.1"
+        versionCode = 75
+        versionName = "3.6.0"
         buildConfigField("boolean", "ENABLE_DONATIONS", "false")
     }
 

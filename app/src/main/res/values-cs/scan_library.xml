@@ -10,5 +10,5 @@
     <string name="export_pdf">Export do PDF</string>
     <string name="export_images">Export do obrázků</string>
     <string name="export_both">Export do PDF a obrázků</string>
-    <string name="share_named_scan">Sdílet PDF skenu %1$s</string>
+    <string name="share_named_scan">Sdílet sken %1$s</string>
 </resources>

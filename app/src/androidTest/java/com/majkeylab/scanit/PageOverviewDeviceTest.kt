@@ -118,7 +118,7 @@ class PageOverviewDeviceTest {
                 state = screen.value, settings = settings.value, language = AppLanguage.System,
                 defaultEmailSubjects = emptySet(), onScan = {}, onSaveSettings = { _, _ -> },
                 onLanguageChange = {}, onPdfFolderSelected = { _, _, _ -> }, onPdfFolderCleared = {},
-                onRecent = {}, onOpenRecent = {}, onShareRecentPdf = {}, onDeleteRecent = {},
+                onRecent = {}, onOpenRecent = {}, onShareRecent = { _, _ -> }, onDeleteRecent = {},
                 onLoadThumbnail = { images.getValue(it) }, onSelectResultPage = {}, onNavigateBack = {},
                 onSavePageCopy = { copies += it.order },
             )

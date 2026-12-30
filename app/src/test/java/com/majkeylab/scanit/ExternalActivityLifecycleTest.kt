@@ -8,6 +8,7 @@ import java.util.ArrayDeque
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -23,6 +24,35 @@ import org.junit.rules.TemporaryFolder
 class ExternalActivityLifecycleTest {
     @get:Rule
     val temporaryFolder = TemporaryFolder()
+
+    @Test
+    fun cancelledOrRejectedShareReleasesEvenMarkedCopies() = runBlocking {
+        val root = temporaryFolder.newFolder("abandoned")
+        val bytes = byteArrayOf(1, 2, 3, 4)
+        for (cancelDuringHandoff in listOf(true, false)) {
+            var attempted = false
+            val job = launch {
+                launchImageShare(
+                    prepare = {
+                        prepareImageShareCopies(root, listOf(preparedImage(bytes)), { ByteArrayInputStream(bytes) })
+                    },
+                    payload = {
+                        if (cancelDuringHandoff) cancel()
+                        requireNotNull(it)
+                    },
+                    launch = {
+                        attempted = true
+                        assertTrue(it.files.single().exists())
+                        false
+                    },
+                )
+            }
+            job.join()
+            assertEquals(cancelDuringHandoff, job.isCancelled)
+            assertEquals(!cancelDuringHandoff, attempted)
+            assertTrue(root.listFiles()!!.isEmpty())
+        }
+    }
 
     @Test
     fun launchedImageShareRemainsReadableAfterFiveMinutesAndUnlaunchedExpiry() {

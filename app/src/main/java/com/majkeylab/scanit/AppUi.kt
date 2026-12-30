@@ -29,11 +29,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -88,6 +90,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.produceState
@@ -136,6 +139,7 @@ import java.io.IOException
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -166,7 +170,7 @@ internal fun ScanItApp(
     onPdfFolderCleared: ((Result<UiMessage?>) -> Unit) -> Unit,
     onRecent: () -> Unit,
     onOpenRecent: (String) -> Unit,
-    onShareRecentPdf: (String) -> Unit,
+    onShareRecent: suspend (RecentScan, ShareFormat) -> Unit,
     onDeleteRecent: (OutputDeleteRequest) -> Unit,
     onLoadThumbnail: suspend (File) -> Bitmap?,
     onLoadResultPreview: suspend (File, Int) -> Bitmap? = { _, _ -> null },
@@ -374,7 +378,7 @@ internal fun ScanItApp(
                         state = state,
                         onNewScan = onScan,
                         onOpen = onOpenRecent,
-                        onSharePdf = onShareRecentPdf,
+                        onShare = onShareRecent,
                         onDelete = onDeleteRecent,
                         onLoadThumbnail = onLoadThumbnail,
                         onOpenFiles = onOpenFiles,
@@ -596,7 +600,7 @@ private fun ResultScreen(
     val pagePosition =
         stringResource(R.string.page_position_short, displayedPage, displayedPageCount)
     val saveTargets = saveNowTargets(scan)
-    var showSaveDialog by rememberSaveable(scan.cached.entryId) { mutableStateOf(false) }
+    var showShareDialog by rememberSaveable(scan.cached.entryId) { mutableStateOf(false) }
     var showPdfSizeDialog by rememberSaveable(scan.cached.entryId) { mutableStateOf(false) }
     var showImageSizeDialog by rememberSaveable(scan.cached.entryId) { mutableStateOf(false) }
     var showImageFormatDialog by rememberSaveable(scan.cached.entryId) { mutableStateOf(false) }
@@ -801,13 +805,13 @@ private fun ResultScreen(
             }
             item {
                 Button(
-                    onClick = { onSharePdf?.invoke() },
-                    enabled = onSharePdf != null && actionsEnabled,
+                    onClick = { showShareDialog = true },
+                    enabled = actionsEnabled && (onSharePdf != null || onShareImages != null),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                 ) {
                     ActionButtonContent(
                         iconRes = R.drawable.ic_share,
-                        textRes = R.string.send_pdf,
+                        textRes = R.string.share,
                     )
                 }
             }
@@ -815,18 +819,9 @@ private fun ResultScreen(
                 SecondaryResultActions(
                     stacked = stackSecondaryActions,
                     enabled = actionsEnabled,
-                    onShareImages = onShareImages,
+                    onOpenPdf = onOpenPdf,
                     onPrint = onPrint,
                 )
-            }
-            item {
-                OutlinedButton(
-                    onClick = { onOpenPdf?.invoke() },
-                    enabled = onOpenPdf != null && actionsEnabled,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) {
-                    ActionButtonContent(R.drawable.ic_pdf, R.string.open_pdf_in_viewer)
-                }
             }
             item {
                 FileDetailsHeader(
@@ -842,9 +837,7 @@ private fun ResultScreen(
                         appTextScalePercent = appTextScalePercent,
                         cachedImageDimensions = cachedImageDimensions,
                         saveTargets = saveTargets,
-                        saveInProgress = result.outputSaveInProgress,
-                        outputChangeInProgress = result.outputChangeInProgress,
-                        onSaveNow = { showSaveDialog = true },
+                        actionsEnabled = actionsEnabled,
                         onSavePdfNow = { onSaveNow(SaveNowTarget.Pdf) },
                         onSaveImagesNow = { onSaveNow(SaveNowTarget.Images) },
                         onChangePdfSize = { showPdfSizeDialog = true },
@@ -861,14 +854,11 @@ private fun ResultScreen(
             item { Spacer(Modifier.height(4.dp)) }
         }
     }
-    if (showSaveDialog) {
-        SaveNowDialog(
-            targets = saveTargets,
-            onDismiss = { showSaveDialog = false },
-            onSave = { target ->
-                showSaveDialog = false
-                onSaveNow(target)
-            },
+    if (showShareDialog && actionsEnabled) {
+        ShareFormatDialog(
+            onDismiss = { showShareDialog = false },
+            onPdf = onSharePdf,
+            onImages = onShareImages,
         )
     }
     if (showPdfSizeDialog) {
@@ -2274,17 +2264,17 @@ private fun ResultActionButtonContent(
 private fun SecondaryResultActions(
     stacked: Boolean,
     enabled: Boolean,
-    onShareImages: (() -> Unit)?,
+    onOpenPdf: (() -> Unit)?,
     onPrint: (() -> Unit)?,
 ) {
     if (stacked) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
-                onClick = { onShareImages?.invoke() },
-                enabled = onShareImages != null && enabled,
+                onClick = { onOpenPdf?.invoke() },
+                enabled = onOpenPdf != null && enabled,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
-                ActionButtonContent(R.drawable.ic_image, R.string.send_images)
+                ActionButtonContent(R.drawable.ic_pdf, R.string.open_pdf_in_viewer)
             }
             OutlinedButton(
                 onClick = { onPrint?.invoke() },
@@ -2296,20 +2286,22 @@ private fun SecondaryResultActions(
         }
     } else {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OutlinedButton(
-                onClick = { onShareImages?.invoke() },
-                enabled = onShareImages != null && enabled,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                onClick = { onOpenPdf?.invoke() },
+                enabled = onOpenPdf != null && enabled,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).fillMaxHeight(),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
             ) {
-                ActionButtonContent(R.drawable.ic_image, R.string.send_images)
+                ActionButtonContent(R.drawable.ic_pdf, R.string.open_pdf_in_viewer)
             }
             OutlinedButton(
                 onClick = { onPrint?.invoke() },
                 enabled = onPrint != null && enabled,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).fillMaxHeight(),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
             ) {
                 ActionButtonContent(R.drawable.ic_print, R.string.print_document)
             }
@@ -2380,9 +2372,7 @@ private fun FileDetails(
     appTextScalePercent: Int,
     cachedImageDimensions: List<Pair<Int, Int>>?,
     saveTargets: List<SaveNowTarget>,
-    saveInProgress: Boolean,
-    outputChangeInProgress: Boolean,
-    onSaveNow: () -> Unit,
+    actionsEnabled: Boolean,
     onSavePdfNow: () -> Unit,
     onSaveImagesNow: () -> Unit,
     onChangePdfSize: () -> Unit,
@@ -2396,6 +2386,11 @@ private fun FileDetails(
 ) {
     val context = LocalContext.current
     val controls = fileDetailControls(scan)
+    val showNotSaved = {
+        Toast.makeText(context, R.string.file_not_saved_yet, Toast.LENGTH_SHORT).show()
+    }
+    val pdfLocationAction = if (scan.savedPdf == null) showNotSaved else onChangePdfLocation
+    val imageLocationAction = if (scan.savedImages.isEmpty()) showNotSaved else onChangeImageLocation
     val configuration = LocalConfiguration.current
     val availableWidthDp =
         with(LocalDensity.current) {
@@ -2464,7 +2459,7 @@ private fun FileDetails(
                     )
                     TextButton(
                         onClick = onAcknowledgeUnknownOutput,
-                        enabled = !outputChangeInProgress,
+                        enabled = actionsEnabled,
                         modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp),
                     ) {
                         Text(stringResource(R.string.review_output_warning))
@@ -2494,11 +2489,11 @@ private fun FileDetails(
             displayName = pdfDisplayName,
             editBaseName = pdfBaseName,
             editSuffix = outputFileExtension(pdfDisplayName) ?: ".pdf",
-            renameEnabled =
-                FileDetailControl.PdfName in controls &&
-                    !saveInProgress &&
-                    !outputChangeInProgress,
+            renameEnabled = actionsEnabled && FileDetailControl.PdfName in controls,
             onRename = onRenamePdf,
+            downloadLabel = stringResource(R.string.save_pdf_file),
+            onDownload = onSavePdfNow.takeIf { SaveNowTarget.Pdf in saveTargets },
+            downloadEnabled = actionsEnabled,
         ) {
             FileDetailRow(
                 label = stringResource(R.string.format),
@@ -2512,29 +2507,16 @@ private fun FileDetails(
                 label = stringResource(R.string.target_size),
                 value = pdfSizeTargetLabel(scan.cached.pdfSizeTarget),
             )
-            FileDetailStatusRow(
+            FileDetailRow(
                 label = stringResource(R.string.status),
                 value = pdfStatus,
-                actionLabel = stringResource(R.string.save).takeIf { scan.savedPdfDeleted },
-                actionEnabled =
-                    scan.savedPdfDeleted &&
-                        SaveNowTarget.Pdf in saveTargets &&
-                        !saveInProgress &&
-                        !outputChangeInProgress,
-                onAction = onSavePdfNow,
             )
             FileDetailRow(
                 label = stringResource(R.string.location),
                 value = pdfLocation,
             )
-            val pdfSizeEnabled =
-                FileDetailControl.PdfSize in controls &&
-                    !saveInProgress &&
-                    !outputChangeInProgress
-            val pdfLocationEnabled =
-                FileDetailControl.PdfLocation in controls &&
-                    !saveInProgress &&
-                    !outputChangeInProgress
+            val pdfSizeEnabled = actionsEnabled && FileDetailControl.PdfSize in controls
+            val pdfLocationEnabled = actionsEnabled && FileDetailControl.PdfLocation in controls
             if (stackFileDetailControls) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FileDetailActionButton(
@@ -2545,7 +2527,7 @@ private fun FileDetails(
                     )
                     FileDetailActionButton(
                         textRes = R.string.change_location,
-                        onClick = onChangePdfLocation,
+                        onClick = pdfLocationAction,
                         enabled = pdfLocationEnabled,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -2563,7 +2545,7 @@ private fun FileDetails(
                     )
                     FileDetailActionButton(
                         textRes = R.string.change_location,
-                        onClick = onChangePdfLocation,
+                        onClick = pdfLocationAction,
                         enabled = pdfLocationEnabled,
                         modifier = Modifier.weight(1f),
                     )
@@ -2576,11 +2558,11 @@ private fun FileDetails(
             displayName = imageDisplayName,
             editBaseName = imageBaseName,
             editSuffix = outputFileExtension(imageDisplayName).orEmpty(),
-            renameEnabled =
-                FileDetailControl.ImageName in controls &&
-                    !saveInProgress &&
-                    !outputChangeInProgress,
+            renameEnabled = actionsEnabled && FileDetailControl.ImageName in controls,
             onRename = onRenameImages,
+            downloadLabel = stringResource(R.string.save_image_files),
+            onDownload = onSaveImagesNow.takeIf { SaveNowTarget.Images in saveTargets },
+            downloadEnabled = actionsEnabled,
         ) {
             FileDetailRow(
                 label = stringResource(R.string.format),
@@ -2598,33 +2580,17 @@ private fun FileDetails(
                         savedImageBytes(scan),
                     ),
             )
-            FileDetailStatusRow(
+            FileDetailRow(
                 label = stringResource(R.string.status),
                 value = imageStatus,
-                actionLabel = stringResource(R.string.save).takeIf { scan.savedImagesDeleted },
-                actionEnabled =
-                    scan.savedImagesDeleted &&
-                        SaveNowTarget.Images in saveTargets &&
-                        !saveInProgress &&
-                        !outputChangeInProgress,
-                onAction = onSaveImagesNow,
             )
             FileDetailRow(
                 label = stringResource(R.string.location),
                 value = imagesLocation,
             )
-            val imageSizeEnabled =
-                FileDetailControl.ImageSize in controls &&
-                    !saveInProgress &&
-                    !outputChangeInProgress
-            val imageFormatEnabled =
-                FileDetailControl.ImageFormat in controls &&
-                    !saveInProgress &&
-                    !outputChangeInProgress
-            val imageLocationEnabled =
-                FileDetailControl.ImageLocation in controls &&
-                    !saveInProgress &&
-                    !outputChangeInProgress
+            val imageSizeEnabled = actionsEnabled && FileDetailControl.ImageSize in controls
+            val imageFormatEnabled = actionsEnabled && FileDetailControl.ImageFormat in controls
+            val imageLocationEnabled = actionsEnabled && FileDetailControl.ImageLocation in controls
             if (stackFileDetailControls) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FileDetailActionButton(
@@ -2641,7 +2607,7 @@ private fun FileDetails(
                     )
                     FileDetailActionButton(
                         textRes = R.string.change_location,
-                        onClick = onChangeImageLocation,
+                        onClick = imageLocationAction,
                         enabled = imageLocationEnabled,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -2660,7 +2626,7 @@ private fun FileDetails(
                         )
                         FileDetailActionButton(
                             textRes = R.string.change_location,
-                            onClick = onChangeImageLocation,
+                            onClick = imageLocationAction,
                             enabled = imageLocationEnabled,
                             modifier = Modifier.weight(1f),
                         )
@@ -2679,15 +2645,6 @@ private fun FileDetails(
                 stringResource(R.string.automatic_saving_hint),
                 style = MaterialTheme.typography.bodySmall,
             )
-        }
-        if (saveTargets.isNotEmpty()) {
-            Button(
-                onClick = onSaveNow,
-                enabled = !saveInProgress && !outputChangeInProgress,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            ) {
-                ActionButtonContent(R.drawable.ic_save, if (saveInProgress) R.string.saving_now else R.string.save_now)
-            }
         }
     }
 }
@@ -2728,6 +2685,9 @@ private fun FileDetailSection(
     editSuffix: String,
     renameEnabled: Boolean,
     onRename: (String) -> Unit,
+    downloadLabel: String,
+    onDownload: (() -> Unit)?,
+    downloadEnabled: Boolean,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var editing by rememberSaveable(title, displayName) { mutableStateOf(false) }
@@ -2795,7 +2755,11 @@ private fun FileDetailSection(
                         )
                     }
                 }
-                if (!editing && editBaseName != null) {
+                if (!editing && onDownload != null) {
+                    IconButton(onClick = onDownload, enabled = downloadEnabled, modifier = Modifier.size(48.dp)) {
+                        Icon(painterResource(R.drawable.ic_download), contentDescription = downloadLabel)
+                    }
+                } else if (!editing && editBaseName != null) {
                     IconButton(
                         onClick = {
                             draft = editBaseName
@@ -2865,45 +2829,6 @@ private fun FileDetailRow(
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.weight(1.2f),
         )
-    }
-}
-
-@Composable
-private fun FileDetailStatusRow(
-    label: String,
-    value: String,
-    actionLabel: String?,
-    actionEnabled: Boolean,
-    onAction: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        Row(
-            modifier = Modifier.weight(1.2f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(value, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-            if (actionLabel != null) {
-                TextButton(
-                    onClick = onAction,
-                    enabled = actionEnabled,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp),
-                ) {
-                    Text(actionLabel)
-                }
-            }
-        }
     }
 }
 
@@ -3324,37 +3249,38 @@ private fun UnknownOutputAcknowledgementDialog(
 }
 
 @Composable
-private fun SaveNowDialog(
-    targets: List<SaveNowTarget>,
+private fun ShareFormatDialog(
     onDismiss: () -> Unit,
-    onSave: (SaveNowTarget) -> Unit,
+    onPdf: (() -> Unit)?,
+    onImages: (() -> Unit)?,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.save_now)) },
+        title = { Text(stringResource(R.string.share)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                targets.forEach { target ->
-                    OutlinedButton(
-                        onClick = { onSave(target) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) {
-                        Icon(painterResource(when (target) {
-                            SaveNowTarget.Pdf -> R.drawable.ic_pdf
-                            SaveNowTarget.Images -> R.drawable.ic_image
-                            SaveNowTarget.Both -> R.drawable.ic_save
-                        }), null, Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            stringResource(
-                                when (target) {
-                                    SaveNowTarget.Pdf -> R.string.save_pdf_now
-                                    SaveNowTarget.Images -> R.string.save_images_now
-                                    SaveNowTarget.Both -> R.string.save_pdf_and_images_now
-                                },
-                            ),
-                        )
-                    }
+            Column(
+                modifier = Modifier.heightIn(max = dialogContentMaxHeight()).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        onDismiss()
+                        onPdf?.invoke()
+                    },
+                    enabled = onPdf != null,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    ActionButtonContent(R.drawable.ic_pdf, R.string.send_pdf)
+                }
+                OutlinedButton(
+                    onClick = {
+                        onDismiss()
+                        onImages?.invoke()
+                    },
+                    enabled = onImages != null,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    ActionButtonContent(R.drawable.ic_image, R.string.send_images)
                 }
             }
         },
@@ -3369,12 +3295,13 @@ private fun RecentScreen(
     state: ScreenState.Recent,
     onNewScan: () -> Unit,
     onOpen: (String) -> Unit,
-    onSharePdf: (String) -> Unit,
+    onShare: suspend (RecentScan, ShareFormat) -> Unit,
     onDelete: (OutputDeleteRequest) -> Unit,
     onLoadThumbnail: suspend (File) -> Bitmap?,
     onOpenFiles: (DocumentImportAction) -> Unit,
     onSettings: () -> Unit,
 ) {
+    val shareScope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var order by rememberSaveable { mutableStateOf(ScanOrder.Newest) }
     val visible = remember(state.scans, query, order) { state.scans.visibleScans(query, order) }
@@ -3438,7 +3365,8 @@ private fun RecentScreen(
                     RecentScanRow(
                         scan = scan,
                         onOpen = onOpen,
-                        onSharePdf = onSharePdf,
+                        onChooseFormat = { shareScope.coroutineContext.cancelChildren() },
+                        onShare = { selected, format -> shareScope.launch { onShare(selected, format) } },
                         onDelete = onDelete,
                         onLoadThumbnail = onLoadThumbnail,
                         deletionInProgress = state.deletionInProgress,
@@ -3540,11 +3468,17 @@ private fun LazyListScope.documentTools(
 private fun RecentScanRow(
     scan: RecentScan,
     onOpen: (String) -> Unit,
-    onSharePdf: (String) -> Unit,
+    onChooseFormat: () -> Unit,
+    onShare: (RecentScan, ShareFormat) -> Unit,
     onDelete: (OutputDeleteRequest) -> Unit,
     onLoadThumbnail: suspend (File) -> Bitmap?,
     deletionInProgress: Boolean,
 ) {
+    var showShareDialog by remember(scan.entryId) { mutableStateOf(false) }
+    val chooseFormat = {
+        onChooseFormat()
+        showShareDialog = true
+    }
     var menuExpanded by remember(scan.entryId) { mutableStateOf(false) }
     var showDeleteDialog by remember(scan.entryId) { mutableStateOf(false) }
     val deleteTargets =
@@ -3599,7 +3533,7 @@ private fun RecentScanRow(
                 Text(stringResource(status), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary)
             }
-            IconButton(onClick = { onSharePdf(scan.cacheId) }, enabled = !deletionInProgress) {
+            IconButton(onClick = chooseFormat, enabled = !deletionInProgress) {
                 Icon(painterResource(R.drawable.ic_share), stringResource(R.string.share_named_scan, scan.displayName))
             }
             Box {
@@ -3628,12 +3562,12 @@ private fun RecentScanRow(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.send_pdf)) },
+                        text = { Text(stringResource(R.string.share)) },
                         leadingIcon = { Icon(painterResource(R.drawable.ic_share), null) },
                         enabled = !deletionInProgress,
                         onClick = {
                             menuExpanded = false
-                            onSharePdf(scan.cacheId)
+                            chooseFormat()
                         },
                     )
                     DropdownMenuItem(
@@ -3648,6 +3582,13 @@ private fun RecentScanRow(
                 }
             }
         }
+    }
+    if (showShareDialog && !deletionInProgress) {
+        ShareFormatDialog(
+            onDismiss = { showShareDialog = false },
+            onPdf = { onShare(scan, ShareFormat.Pdf) },
+            onImages = { onShare(scan, ShareFormat.Images) },
+        )
     }
     if (showDeleteDialog) {
         RecentDeleteDialog(

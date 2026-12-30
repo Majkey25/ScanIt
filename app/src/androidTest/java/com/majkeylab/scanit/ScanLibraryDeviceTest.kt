@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.time.Instant
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -32,10 +33,10 @@ class ScanLibraryDeviceTest {
         val commonPrefix = "a".repeat(250)
         val scans = listOf("Notes", "Invoice").mapIndexed { index, name ->
             RecentScan("Scan_$index", name, Instant.EPOCH, 1, 200, pages[index],
-                imageNames = listOf("$commonPrefix$index.jpg"))
+                entryId = "entry-$index", imageNames = listOf("$commonPrefix$index.jpg"))
         }
         val screen = mutableStateOf<ScreenState>(ScreenState.Recent(scans))
-        val shared = mutableListOf<String>()
+        val shared = mutableListOf<Pair<RecentScan, ShareFormat>>()
         val selected = mutableListOf<Int>()
         var reads = 0
         compose.setContent {
@@ -43,7 +44,8 @@ class ScanLibraryDeviceTest {
                 state = screen.value, settings = AppSettings(), language = AppLanguage.System,
                 defaultEmailSubjects = emptySet(), onScan = {}, onSaveSettings = { _, _ -> },
                 onLanguageChange = {}, onPdfFolderSelected = { _, _, _ -> }, onPdfFolderCleared = {},
-                onRecent = {}, onOpenRecent = {}, onShareRecentPdf = { shared += it }, onDeleteRecent = {},
+                onRecent = {}, onOpenRecent = {}, onDeleteRecent = {},
+                onShareRecent = { scan, format -> shared += scan to format },
                 onLoadThumbnail = { null }, onSelectResultPage = { selected += it }, onNavigateBack = {},
                 onLoadResultImageDimensions = { reads += it.size; null },
             )
@@ -51,9 +53,22 @@ class ScanLibraryDeviceTest {
         compose.onNodeWithContentDescription(context.getString(R.string.search_scans)).performClick()
         compose.onNodeWithText(context.getString(R.string.search_scans)).performTextInput("${commonPrefix}1.jpg")
         compose.onNodeWithText("Notes").assertDoesNotExist()
-        compose.onNodeWithContentDescription(context.getString(R.string.share_named_scan, "Invoice")).performClick()
+        val share = compose.onNodeWithContentDescription(context.getString(R.string.share_named_scan, "Invoice"))
+        share.performClick()
         compose.runOnIdle {
-            assertEquals(listOf("Scan_1"), shared)
+            screen.value = ScreenState.Recent(listOf(scans[1].copy(entryId = "replacement")))
+        }
+        compose.onNodeWithText(context.getString(R.string.send_pdf)).assertDoesNotExist()
+        compose.runOnIdle {
+            assertTrue(shared.isEmpty())
+            screen.value = ScreenState.Recent(scans)
+        }
+        share.performClick()
+        compose.onNodeWithText(context.getString(R.string.send_pdf)).performClick()
+        share.performClick()
+        compose.onNodeWithText(context.getString(R.string.send_images)).performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(scans[1] to ShareFormat.Pdf, scans[1] to ShareFormat.Images), shared)
             screen.value = ScreenState.Result(
                 scan = SavedScan(CachedScan("Scan_1", pages, File(context.cacheDir, "test.pdf")),
                     savedImages = emptyList(), savedPdf = null),
@@ -67,6 +82,39 @@ class ScanLibraryDeviceTest {
             assertEquals(listOf(2), selected)
             assertEquals(0, reads)
         }
+    }
+
+    @Test fun choosingAnotherScanCancelsPendingShareEvenWhenTheNewDialogIsDismissed() {
+        val scans = listOf("Notes", "Invoice").map { name ->
+            RecentScan(name, name, Instant.EPOCH, 1, 200, File(context.cacheDir, "$name.jpg"), entryId = name)
+        }
+        var started = false
+        var cancelled = false
+        compose.setContent {
+            ScanItApp(
+                state = ScreenState.Recent(scans), settings = AppSettings(), language = AppLanguage.System,
+                defaultEmailSubjects = emptySet(), onScan = {}, onSaveSettings = { _, _ -> },
+                onLanguageChange = {}, onPdfFolderSelected = { _, _, _ -> }, onPdfFolderCleared = {},
+                onRecent = {}, onOpenRecent = {}, onDeleteRecent = {},
+                onLoadThumbnail = { null }, onSelectResultPage = {}, onNavigateBack = {},
+                onShareRecent = { scan, format ->
+                    assertEquals("Notes", scan.cacheId)
+                    assertEquals(ShareFormat.Images, format)
+                    started = true
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        cancelled = true
+                    }
+                },
+            )
+        }
+        compose.onNodeWithContentDescription(context.getString(R.string.share_named_scan, "Notes")).performClick()
+        compose.onNodeWithText(context.getString(R.string.send_images)).performClick()
+        compose.runOnIdle { assertTrue(started) }
+        compose.onNodeWithContentDescription(context.getString(R.string.share_named_scan, "Invoice")).performClick()
+        compose.onNodeWithText(context.getString(R.string.cancel)).performClick()
+        compose.runOnIdle { assertTrue(cancelled) }
     }
 
     @Test fun aFreshPdfIsReadableThroughAReadOnlyGrantAndInvalidInputIsRejected() = runBlocking {

@@ -14,6 +14,11 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.CancellationException
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 private const val PDF_MIME_TYPE = "application/pdf"
 private const val JPEG_MIME_TYPE = "image/jpeg"
@@ -28,6 +33,8 @@ private const val PREPARED_IMAGE_SHARE_LEASE_FILE = ".lease"
 private const val PREPARED_IMAGE_SHARE_LAUNCHED_FILE = ".launched"
 private val preparedImageShareLock = Any()
 
+internal enum class ShareFormat { Pdf, Images }
+
 internal data class PreparedImageShare(
     val shareRoot: File,
     val directory: File,
@@ -36,10 +43,31 @@ internal data class PreparedImageShare(
     val displayNames: List<String> = files.map(File::getName),
 )
 
-internal data class PreparedResultImageShare(
-    val scan: SavedScan,
-    val privateCopies: PreparedImageShare?,
-)
+internal suspend fun <T> launchImageShare(
+    prepare: (() -> Boolean) -> PreparedImageShare?,
+    payload: (PreparedImageShare?) -> T,
+    launch: (T) -> Boolean,
+) {
+    // Cancellation can discard the IO result before the caller receives it.
+    var pending: PreparedImageShare? = null
+    try {
+        val data = withContext(Dispatchers.IO) {
+            val operation = currentCoroutineContext()
+            val copies = prepare { !operation.isActive }
+            pending = copies
+            val result = payload(copies)
+            if (copies != null && !markPreparedImageShareLaunched(copies)) {
+                throw IOException("Prepared image share could not be leased")
+            }
+            result
+        }
+        if (launch(data)) pending = null
+    } finally {
+        pending?.let { copies ->
+            withContext(NonCancellable + Dispatchers.IO) { cleanupPreparedImageShare(copies) }
+        }
+    }
+}
 
 internal data class PreparedImageSource(
     val page: Int,

@@ -24,8 +24,8 @@
         <item quantity="many">%1$d stránky</item>
         <item quantity="other">%1$d stránek</item>
     </plurals>
-    <string name="send_pdf">Odeslat PDF</string>
-    <string name="send_images">Odeslat obrázky</string>
+    <string name="send_pdf">Sdílet PDF</string>
+    <string name="send_images">Sdílet obrázky</string>
     <string name="print_document">Vytisknout</string>
     <string name="share_failed">Sdílení se nepodařilo otevřít.</string>
     <string name="print_open_failed">Tisk se nepodařilo otevřít.</string>
@@ -84,11 +84,10 @@
     <string name="unknown_output_confirm_title">Označit export jako zkontrolovaný?</string>
     <string name="unknown_output_confirm_body">Vybranou složku zkontrolujte ručně. Neidentifikovaný externí soubor v ní může zůstat. Tímto se smaže pouze místní upozornění ScanGlint, žádný soubor se neodstraní.</string>
     <string name="unknown_output_confirm">Zkontrolováno</string>
-    <string name="save_now">Uložit nyní</string>
-    <string name="saving_now">Ukládám…</string>
-    <string name="save_pdf_now">PDF</string>
-    <string name="save_images_now">Obrázky</string>
-    <string name="save_pdf_and_images_now">Uložit oboje</string>
+    <string name="share">Sdílet</string>
+    <string name="save_pdf_file">Uložit PDF</string>
+    <string name="save_image_files">Uložit obrázky</string>
+    <string name="file_not_saved_yet">Tento soubor ještě není uložený.</string>
     <string name="recent_scans">Nedávné skeny</string>
     <string name="open_recent_scans">Otevřít nedávné skeny</string>
     <string name="recent_scans_temporary">Náhledy nedávných skenů jsou dočasné.</string>
