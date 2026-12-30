@@ -187,7 +187,7 @@
     <string name="read_aloud_language">朗讀全部頁面的語言</string>
     <string name="default_email_subject">已掃描的文件</string>
 
-    <string name="scanner_launch_error">無法開啟掃描器，請再試一次。</string>
+    <string name="scanner_launch_error">掃描器暫時無法使用。請檢查 Google Play 服務，或使用下方的文件工具。</string>
     <string name="scanner_result_error">掃描器未傳回有效的文件，請重新掃描。</string>
     <string name="scanner_unexpected_error">掃描意外結束，請再試一次。</string>
     <string name="pdf_tree_release_warning">無法釋放先前的資料夾權限。</string>

@@ -37,6 +37,9 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.gms.common.moduleinstall.ModuleInstall
+import com.google.android.gms.tasks.Task
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanner
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
@@ -45,7 +48,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
+
+// Only an explicit scan may wait for Play services to install the scanner.
+private const val AUTO_SCAN_TIMEOUT_MS = 2_000L
+private const val NEW_SCAN_TIMEOUT_MS = 15_000L
+
+internal suspend fun <T> Task<T>.awaitScannerResult(): T? =
+    suspendCancellableCoroutine { continuation ->
+        addOnCompleteListener { task ->
+            continuation.resume(if (task.isSuccessful) task.result else null)
+        }
+    }
 
 internal fun scannerPageLimit(multipage: Boolean): Int = if (multipage) MAX_SCAN_PAGES else 1
 
@@ -514,38 +531,44 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun requestScannerIntent(requestGeneration: Long) {
-        try {
-            val settings = viewModel.currentSettings()
-            val optionsBuilder =
-                GmsDocumentScannerOptions.Builder()
-                    .setGalleryImportAllowed(settings.allowGallery)
-                    .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
-                    .setScannerMode(scannerMode(ScannerPurpose.Document))
-            optionsBuilder.setPageLimit(scannerPageLimit(settings.multipage))
-
-            GmsDocumentScanning.getClient(optionsBuilder.build())
-                .getStartScanIntent(this)
-                .addOnSuccessListener { intentSender ->
-                    if (isFinishing || isDestroyed) {
-                        return@addOnSuccessListener
+        lifecycleScope.launch {
+            val automatic = viewModel.automaticScannerLaunch
+            val sender = try {
+                withTimeoutOrNull(if (automatic) AUTO_SCAN_TIMEOUT_MS else NEW_SCAN_TIMEOUT_MS) {
+                    val scanner = documentScanner()
+                    if (automatic) {
+                        val modules = ModuleInstall.getClient(applicationContext)
+                        val ready = modules.areModulesAvailable(scanner).awaitScannerResult()
+                        if (ready?.areModulesAvailable() != true) return@withTimeoutOrNull null
                     }
-                    if (!viewModel.isScannerLaunchCurrent(requestGeneration)) {
-                        return@addOnSuccessListener
-                    }
-                    pendingScannerIntent = requestGeneration to intentSender
-                    launchPendingScannerIntent()
-                }.addOnFailureListener {
-                    viewModel.scannerLaunchFailed(
-                        requestGeneration,
-                        UiMessage(R.string.scanner_launch_error),
-                    )
+                    if (!viewModel.isScannerLaunchCurrent(requestGeneration)) return@withTimeoutOrNull null
+                    scanner.getStartScanIntent(this@MainActivity).awaitScannerResult()
                 }
-        } catch (_: RuntimeException) {
-            viewModel.scannerLaunchFailed(
-                requestGeneration,
-                UiMessage(R.string.scanner_launch_error),
-            )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RuntimeException) {
+                null
+            }
+            if (isFinishing || isDestroyed || !viewModel.isScannerLaunchCurrent(requestGeneration)) return@launch
+            if (sender == null) {
+                viewModel.scannerLaunchFailed(requestGeneration)
+            } else {
+                pendingScannerIntent = requestGeneration to sender
+                launchPendingScannerIntent()
+            }
         }
+    }
+
+    private fun documentScanner(): GmsDocumentScanner {
+        val settings = viewModel.currentSettings()
+        val options =
+            GmsDocumentScannerOptions.Builder()
+                .setGalleryImportAllowed(settings.allowGallery)
+                .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+                .setScannerMode(scannerMode(ScannerPurpose.Document))
+                .setPageLimit(scannerPageLimit(settings.multipage))
+                .build()
+        return GmsDocumentScanning.getClient(options)
     }
 
     private fun launchPendingScannerIntent() {
@@ -560,10 +583,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             scannerLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
             viewModel.scannerLaunched(requestGeneration)
         } catch (_: RuntimeException) {
-            viewModel.scannerLaunchFailed(
-                requestGeneration,
-                UiMessage(R.string.scanner_launch_error),
-            )
+            viewModel.scannerLaunchFailed(requestGeneration)
         }
     }
 
@@ -577,7 +597,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         ) == true,
                     )
                 ) {
-                    viewModel.scannerResultFailed(UiMessage(R.string.scanner_launch_error))
+                    viewModel.scannerLaunchFailed(null)
                 } else {
                     viewModel.scannerCancelled()
                 }

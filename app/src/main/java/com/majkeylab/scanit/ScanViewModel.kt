@@ -930,6 +930,8 @@ internal class ScanViewModel(
 
     val state: StateFlow<ScreenState> = mutableState.asStateFlow()
     val scannerRequest: StateFlow<Long?> = mutableScannerRequest.asStateFlow()
+    var automaticScannerLaunch = true
+        private set
     val outputTreePickerRequest: StateFlow<OutputChangeRequest?> =
         mutableOutputTreePickerRequest.asStateFlow()
     val settings: StateFlow<AppSettings> = mutableSettings.asStateFlow()
@@ -1558,6 +1560,7 @@ internal class ScanViewModel(
         recentJob =
             viewModelScope.launch {
                 clearCheckpointAndPublish(generation) {
+                    automaticScannerLaunch = false
                     publishScannerRequest()
                 }
             }
@@ -1594,20 +1597,13 @@ internal class ScanViewModel(
         }
     }
 
-    fun scannerLaunchFailed(requestGeneration: Long, message: UiMessage) {
+    // A failed IntentSender is reported as an activity result, without the preparation ID.
+    fun scannerLaunchFailed(requestGeneration: Long?) {
         scannerCallbackGate.submit {
             if (cleanWhiteboardApplyJob?.isActive == true) return@submit
-            if (scannerLaunchGate.fail(requestGeneration)) {
-                persistScannerStage()
-                val generation = beginRouteMutation()
-                recentJob =
-                    viewModelScope.launch {
-                        clearCheckpointAndPublish(generation) {
-                            persistRoute(ROUTE_FAILURE)
-                            mutableState.value = ScreenState.Failure(message)
-                        }
-                    }
-            }
+            if (requestGeneration != null && !scannerLaunchGate.isPreparing(requestGeneration)) return@submit
+            completeScannerLaunch()
+            refreshRecentScreen(if (automaticScannerLaunch) null else UiMessage(R.string.scanner_launch_error))
         }
     }
 
@@ -4370,14 +4366,22 @@ internal class ScanViewModel(
                         pendingRecent = ScreenState.Recent(emptyList())
                     }
                     RestoredRoute.Scanner -> {
-                        if (destination.clearCheckpointBeforeLaunch) {
-                            clearCheckpointAndPublish(generation) {
+                        fun restoreScanner() {
+                            // Android may restore our task without returning a scanner result.
+                            // A pending result can still take priority through scannerCallbackGate.
+                            if (scannerLaunchGate.stage == ScannerLaunchStage.Launched) {
+                                completeScannerLaunch()
+                                pendingRecent = ScreenState.Recent(emptyList())
+                            } else {
                                 publishScannerRequest()
                             }
+                        }
+                        if (destination.clearCheckpointBeforeLaunch) {
+                            clearCheckpointAndPublish(generation, onSuccess = ::restoreScanner)
                         } else {
                             routeMutationMutex.withLock {
                                 if (routeMutationGate.isCurrent(generation)) {
-                                    publishScannerRequest()
+                                    restoreScanner()
                                 }
                             }
                         }

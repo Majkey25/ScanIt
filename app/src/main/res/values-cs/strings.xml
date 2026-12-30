@@ -189,7 +189,7 @@
     <string name="read_aloud_language">Jazyk čtení všech stránek</string>
     <string name="default_email_subject">Naskenovaný dokument</string>
 
-    <string name="scanner_launch_error">Skener se nepodařilo otevřít. Zkuste to znovu.</string>
+    <string name="scanner_launch_error">Skener není dostupný. Zkontrolujte Služby Google Play nebo použijte nástroje pro dokumenty níže.</string>
     <string name="scanner_result_error">Skener nevrátil platný dokument. Zkuste sken zopakovat.</string>
     <string name="scanner_unexpected_error">Skenování skončilo neočekávaně. Zkuste to znovu.</string>
     <string name="pdf_tree_release_warning">Původní oprávnění ke složce se nepodařilo uvolnit.</string>
