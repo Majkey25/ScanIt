@@ -35,7 +35,7 @@ class ScanLibraryDeviceTest {
                 imageNames = listOf("$commonPrefix$index.jpg"))
         }
         val screen = mutableStateOf<ScreenState>(ScreenState.Recent(scans))
-        val shared = mutableListOf<String>()
+        val shared = mutableListOf<Pair<String, ShareFormat>>()
         val selected = mutableListOf<Int>()
         var reads = 0
         compose.setContent {
@@ -43,7 +43,8 @@ class ScanLibraryDeviceTest {
                 state = screen.value, settings = AppSettings(), language = AppLanguage.System,
                 defaultEmailSubjects = emptySet(), onScan = {}, onSaveSettings = { _, _ -> },
                 onLanguageChange = {}, onPdfFolderSelected = { _, _, _ -> }, onPdfFolderCleared = {},
-                onRecent = {}, onOpenRecent = {}, onShareRecentPdf = { shared += it }, onDeleteRecent = {},
+                onRecent = {}, onOpenRecent = {}, onDeleteRecent = {},
+                onShareRecent = { id, format -> shared += id to format },
                 onLoadThumbnail = { null }, onSelectResultPage = { selected += it }, onNavigateBack = {},
                 onLoadResultImageDimensions = { reads += it.size; null },
             )
@@ -51,9 +52,15 @@ class ScanLibraryDeviceTest {
         compose.onNodeWithContentDescription(context.getString(R.string.search_scans)).performClick()
         compose.onNodeWithText(context.getString(R.string.search_scans)).performTextInput("${commonPrefix}1.jpg")
         compose.onNodeWithText("Notes").assertDoesNotExist()
-        compose.onNodeWithContentDescription(context.getString(R.string.share_named_scan, "Invoice")).performClick()
+        val share = compose.onNodeWithContentDescription(context.getString(R.string.share_named_scan, "Invoice"))
+        share.performClick()
+        compose.onNodeWithText(context.getString(R.string.cancel)).performClick()
+        share.performClick()
+        compose.onNodeWithText(context.getString(R.string.send_pdf)).performClick()
+        share.performClick()
+        compose.onNodeWithText(context.getString(R.string.send_images)).performClick()
         compose.runOnIdle {
-            assertEquals(listOf("Scan_1"), shared)
+            assertEquals(listOf("Scan_1" to ShareFormat.Pdf, "Scan_1" to ShareFormat.Images), shared)
             screen.value = ScreenState.Result(
                 scan = SavedScan(CachedScan("Scan_1", pages, File(context.cacheDir, "test.pdf")),
                     savedImages = emptyList(), savedPdf = null),

@@ -1,5 +1,6 @@
 package com.majkeylab.scanit
 
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.runtime.mutableStateOf
@@ -18,11 +19,14 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -49,6 +53,9 @@ class FileToolsUiDeviceTest {
         SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
     private var scans = 0
     private var openedPdfs = 0
+    private val saved = mutableListOf<SaveNowTarget>()
+    private val relocated = mutableListOf<String>()
+    private val shared = mutableListOf<ShareFormat>()
     private val actions = listOf(
         R.string.open_pdf to DocumentImportAction.Open,
         R.string.pdf_to_images to DocumentImportAction.PdfToImages,
@@ -172,6 +179,54 @@ class FileToolsUiDeviceTest {
         }
     }
 
+    @Test
+    fun temporaryFilesDoNotLaunchTheFolderPickerAndDownloadIndependently() {
+        val scan = SavedScan(
+            cached = CachedScan(
+                "Notes", listOf(File(context.cacheDir, "notes.jpg")),
+                File(context.cacheDir, "notes.pdf"), entryId = "notes",
+            ),
+            savedImages = emptyList(), savedPdf = null, outputMetadataValid = true,
+        )
+        val result = ScreenState.Result(scan, thumbnail = null)
+        screen.value = result
+        showApp()
+        tool(R.string.share).performClick()
+        compose.onNodeWithText(context.getString(R.string.send_pdf)).performClick()
+        tool(R.string.share).performClick()
+        compose.onNodeWithText(context.getString(R.string.send_images)).performClick()
+        tool(R.string.file_details).performClick()
+        val locations = compose.onAllNodes(hasClickAction() and hasText(context.getString(R.string.change_location)))
+        val pdf = compose.onNodeWithContentDescription(context.getString(R.string.save_pdf_file))
+        val images = compose.onNodeWithContentDescription(context.getString(R.string.save_image_files))
+        locations[0].performScrollTo().assertIsEnabled().performClick()
+        locations[1].performScrollTo().assertIsEnabled().performClick()
+        pdf.performScrollTo().assertIsEnabled().performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(ShareFormat.Pdf, ShareFormat.Images), shared)
+            assertTrue(relocated.isEmpty())
+            assertEquals(listOf(SaveNowTarget.Pdf), saved)
+            screen.value = result.copy(outputSaveInProgress = true)
+        }
+        images.assertIsNotEnabled()
+        compose.runOnIdle { screen.value = result.copy(scan = scan.copy(savedPdf = Uri.EMPTY)) }
+        pdf.assertDoesNotExist()
+        locations[0].performScrollTo().performClick()
+        locations[1].performScrollTo().performClick()
+        images.performScrollTo().assertIsEnabled().performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("PDF"), relocated)
+            assertEquals(listOf(SaveNowTarget.Pdf, SaveNowTarget.Images), saved)
+            screen.value = result.copy(scan = SavedScan(
+                cached = scan.cached, galleryPages = listOf(Uri.EMPTY), savedPdf = null, outputMetadataValid = true,
+            ))
+        }
+        images.assertDoesNotExist()
+        locations[0].performScrollTo().performClick()
+        locations[1].performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf("PDF", "Images"), relocated) }
+    }
+
     private fun showApp(fontScale: Float = 1f) {
         check(context.packageName == "com.majkeylab.scanit.internal")
         compose.setContent {
@@ -182,9 +237,14 @@ class FileToolsUiDeviceTest {
                         defaultEmailSubjects = emptySet(), onScan = { scans++ },
                         onSaveSettings = { _, complete -> complete(true) }, onLanguageChange = {},
                         onPdfFolderSelected = { _, _, _ -> }, onPdfFolderCleared = {},
-                        onRecent = {}, onOpenRecent = {}, onShareRecentPdf = {}, onDeleteRecent = {},
+                        onRecent = {}, onOpenRecent = {}, onShareRecent = { _, _ -> }, onDeleteRecent = {},
                         onLoadThumbnail = { null }, onSelectResultPage = {}, onNavigateBack = {},
                         onOpenFiles = { openedActions += it }, onOpenPdf = pdfOpener.value,
+                        onSaveNow = { saved += it },
+                        onChangePdfLocation = { relocated += "PDF" },
+                        onChangeImageLocation = { relocated += "Images" },
+                        onSharePdf = { shared += ShareFormat.Pdf },
+                        onShareImages = { shared += ShareFormat.Images },
                     )
                 }
             }

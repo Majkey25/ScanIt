@@ -81,11 +81,10 @@
     <string name="unknown_output_confirm_title">将导出标记为已检查？</string>
     <string name="unknown_output_confirm_body">请手动检查所选文件夹，其中可能仍有无法识别的外部文件。此操作只会清除 ScanGlint 的本地警告，不会删除任何文件。</string>
     <string name="unknown_output_confirm">已检查</string>
-    <string name="save_now">立即保存</string>
-    <string name="saving_now">正在保存…</string>
-    <string name="save_pdf_now">PDF</string>
-    <string name="save_images_now">图像</string>
-    <string name="save_pdf_and_images_now">保存两者</string>
+    <string name="share">分享</string>
+    <string name="save_pdf_file">保存 PDF</string>
+    <string name="save_image_files">保存图像</string>
+    <string name="file_not_saved_yet">此文件尚未保存。</string>
     <string name="recent_scans">最近扫描</string>
     <string name="open_recent_scans">打开最近扫描</string>
     <string name="recent_scans_temporary">最近扫描的预览是临时文件。</string>

@@ -290,7 +290,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 onPdfFolderCleared = viewModel::clearPdfTreeUri,
                 onRecent = viewModel::showRecent,
                 onOpenRecent = viewModel::openRecentScan,
-                onShareRecentPdf = ::shareRecentPdf,
+                onShareRecent = ::shareRecent,
                 onDeleteRecent = viewModel::deleteRecentScan,
                 onLoadThumbnail = viewModel::loadThumbnail,
                 onLoadResultPreview = viewModel::loadResultPreview,
@@ -1050,10 +1050,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         shareCurrentScan(::pdfShareIntent)
     }
 
-    private fun shareRecentPdf(cacheId: String) {
+    private fun shareRecent(cacheId: String, format: ShareFormat) {
         val action = viewModel.beginRecentShare(cacheId)
         if (action == null) {
             showToast(R.string.share_failed)
+            return
+        }
+        if (format == ShareFormat.Images) {
+            shareImages(
+                prepare = { viewModel.prepareRecentImageShare(action) },
+                claim = { viewModel.claimRecentShare(action) },
+            )
             return
         }
         val settings = viewModel.currentSettings()
@@ -1094,20 +1101,29 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             showToast(R.string.share_failed)
             return
         }
+        shareImages(
+            prepare = { viewModel.prepareResultImageShare(action) },
+            claim = { viewModel.claimResultImageShare(action) },
+        )
+    }
+
+    private fun shareImages(
+        prepare: suspend () -> PreparedResultImageShare?,
+        claim: () -> Boolean,
+    ) {
         val settings = viewModel.currentSettings()
         lifecycleScope.launch {
             val prepared =
                 try {
-                    viewModel.prepareResultImageShare(action)
+                    prepare()
                 } catch (cancellation: CancellationException) {
-                    viewModel.resultImageShareFailed(action)
+                    claim()
                     throw cancellation
                 } catch (_: Exception) {
                     null
                 }
             if (prepared == null) {
-                viewModel.resultImageShareFailed(action)
-                showToast(R.string.share_failed)
+                if (claim()) showToast(R.string.share_failed)
                 return@launch
             }
             val payload =
@@ -1131,17 +1147,16 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             cleanupPreparedImageShare(copies)
                         }
                     }
-                    viewModel.resultImageShareFailed(action)
+                    claim()
                     throw cancellation
                 } catch (_: Exception) {
                     prepared.privateCopies?.let { copies ->
                         withContext(Dispatchers.IO) { cleanupPreparedImageShare(copies) }
                     }
-                    viewModel.resultImageShareFailed(action)
-                    showToast(R.string.share_failed)
+                    if (claim()) showToast(R.string.share_failed)
                     return@launch
                 }
-            if (!viewModel.claimResultImageShare(action)) {
+            if (!claim()) {
                 prepared.privateCopies?.let { copies ->
                     withContext(Dispatchers.IO) { cleanupPreparedImageShare(copies) }
                 }

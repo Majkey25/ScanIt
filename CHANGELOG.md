@@ -1,5 +1,10 @@
 # Changelog
 
+## [3.6.0] - 2026-12-30
+
+* Save the PDF and page images separately from File details. Location now tells you when the file has not been saved yet.
+* Choose PDF or images when you share a scan from the result screen or Recent scans.
+
 ## [3.5.1] - 2026-12-29
 
 * Update the Android interface libraries and build tools. Both editions still support Android 10 and later.

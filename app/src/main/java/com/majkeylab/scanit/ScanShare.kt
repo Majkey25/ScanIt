@@ -28,6 +28,8 @@ private const val PREPARED_IMAGE_SHARE_LEASE_FILE = ".lease"
 private const val PREPARED_IMAGE_SHARE_LAUNCHED_FILE = ".launched"
 private val preparedImageShareLock = Any()
 
+internal enum class ShareFormat { Pdf, Images }
+
 internal data class PreparedImageShare(
     val shareRoot: File,
     val directory: File,

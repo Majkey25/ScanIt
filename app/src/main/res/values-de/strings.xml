@@ -82,11 +82,10 @@
     <string name="unknown_output_confirm_title">Export als geprüft markieren?</string>
     <string name="unknown_output_confirm_body">Prüfe den ausgewählten Ordner manuell. Eine nicht identifizierte externe Datei kann verbleiben. Dadurch wird nur die lokale ScanGlint-Warnung entfernt, keine Datei.</string>
     <string name="unknown_output_confirm">Geprüft</string>
-    <string name="save_now">Jetzt speichern</string>
-    <string name="saving_now">Wird gespeichert…</string>
-    <string name="save_pdf_now">PDF</string>
-    <string name="save_images_now">Bilder</string>
-    <string name="save_pdf_and_images_now">Beides speichern</string>
+    <string name="share">Teilen</string>
+    <string name="save_pdf_file">PDF speichern</string>
+    <string name="save_image_files">Bilder speichern</string>
+    <string name="file_not_saved_yet">Diese Datei ist noch nicht gespeichert.</string>
     <string name="recent_scans">Letzte Scans</string>
     <string name="open_recent_scans">Letzte Scans öffnen</string>
     <string name="recent_scans_temporary">Die Vorschauen der letzten Scans sind temporär.</string>

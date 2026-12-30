@@ -10,5 +10,5 @@
     <string name="export_pdf">已导出为 PDF</string>
     <string name="export_images">已导出为图片</string>
     <string name="export_both">已导出 PDF 和图片</string>
-    <string name="share_named_scan">分享 %1$s 的 PDF</string>
+    <string name="share_named_scan">分享 %1$s</string>
 </resources>

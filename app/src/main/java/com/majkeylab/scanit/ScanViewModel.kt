@@ -1121,22 +1121,31 @@ internal class ScanViewModel(
     suspend fun prepareResultImageShare(action: RecentAction): PreparedResultImageShare? =
         (mutableState.value as? ScreenState.Result)?.let { current ->
             if (!isResultImageShareCurrent(action, current)) return@let null
-            withContext(Dispatchers.IO) {
-                val operationContext = currentCoroutineContext()
-                val mode = resultImageShareMode(current.scan)
-                val copies =
-                    when (mode) {
-                        ResultImageShareMode.PrivateCopies ->
-                            prepareImageShareCopies(
-                                getApplication<Application>(),
-                                current.scan,
-                                isCancelled = { !operationContext.isActive },
-                            )
-                        ResultImageShareMode.CachedPages -> null
-                        ResultImageShareMode.Unavailable -> return@withContext null
-                    }
-                PreparedResultImageShare(current.scan, copies)
-            }
+            prepareImageShare(current.scan)
+        }
+
+    suspend fun prepareRecentImageShare(action: RecentAction): PreparedResultImageShare? {
+        val scan = recentScanForShare(action) ?: return null
+        if (!isRecentShareCurrent(action)) return null
+        return prepareImageShare(scan)
+    }
+
+    private suspend fun prepareImageShare(scan: SavedScan): PreparedResultImageShare? =
+        withContext(Dispatchers.IO) {
+            val operationContext = currentCoroutineContext()
+            val mode = resultImageShareMode(scan)
+            val copies =
+                when (mode) {
+                    ResultImageShareMode.PrivateCopies ->
+                        prepareImageShareCopies(
+                            getApplication<Application>(),
+                            scan,
+                            isCancelled = { !operationContext.isActive },
+                        )
+                    ResultImageShareMode.CachedPages -> null
+                    ResultImageShareMode.Unavailable -> return@withContext null
+                }
+            PreparedResultImageShare(scan, copies)
         }
 
     fun claimResultImageShare(action: RecentAction): Boolean {
@@ -1151,13 +1160,6 @@ internal class ScanViewModel(
         }
         mutableState.value = current.copy(imageSharePreparationInProgress = false)
         return true
-    }
-
-    fun resultImageShareFailed(action: RecentAction) {
-        val current = mutableState.value as? ScreenState.Result ?: return
-        if (!isResultImageShareCurrent(action, current)) return
-        resultImageShareGate.invalidate()
-        mutableState.value = current.copy(imageSharePreparationInProgress = false)
     }
 
     private fun beginOutputTreePicker(kind: OutputChangeKind) {

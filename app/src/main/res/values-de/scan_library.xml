@@ -10,5 +10,5 @@
     <string name="export_pdf">Als PDF exportiert</string>
     <string name="export_images">Als Bilder exportiert</string>
     <string name="export_both">PDF und Bilder exportiert</string>
-    <string name="share_named_scan">PDF von %1$s teilen</string>
+    <string name="share_named_scan">Scan %1$s teilen</string>
 </resources>

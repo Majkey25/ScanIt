@@ -48,7 +48,10 @@ flowchart TD
 ## v3.1.0 Recent scans and page navigation
 
 In **Recent scans**, search by the recorded PDF or image name or by the original scan ID.
-Sort by date, name or PDF size. Tap the share icon beside a scan to send its PDF.
+Sort by date, name or PDF size. Tap the share icon beside a scan to choose PDF or images.
+You can also choose the format from **Share** on the result screen.
+In **File details**, tap the download icon beside **PDF** or **Images** to save that format.
+Once the file is saved, use **Location** to change its folder.
 The list shows the last recorded exports. Files moved or deleted outside ScanGlint
 can have a different status. Recent previews are still temporary.
 
