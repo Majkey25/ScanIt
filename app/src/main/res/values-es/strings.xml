@@ -186,7 +186,7 @@
     <string name="text_recognition_script_hint">Automático usa chino con el idioma chino de la aplicación; en los demás casos usa latino. Checo, inglés, alemán y español usan el modelo latino.</string>
     <string name="read_aloud_language">Idioma para leer todas las páginas</string>
     <string name="default_email_subject">Documento escaneado</string>
-    <string name="scanner_launch_error">No se pudo abrir el escáner. Reinténtalo.</string>
+    <string name="scanner_launch_error">El escáner no está disponible. Comprueba los Servicios de Google Play o usa las herramientas de documentos que aparecen abajo.</string>
     <string name="scanner_result_error">El escáner no devolvió un documento válido. Escanéalo de nuevo.</string>
     <string name="scanner_unexpected_error">El escaneo terminó de forma inesperada. Reinténtalo.</string>
     <string name="pdf_tree_release_warning">No se pudo liberar el permiso de la carpeta anterior.</string>

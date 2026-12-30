@@ -187,7 +187,7 @@
     <string name="read_aloud_language">Read-all-pages language</string>
     <string name="default_email_subject">Scanned document</string>
 
-    <string name="scanner_launch_error">Could not open the scanner. Try again.</string>
+    <string name="scanner_launch_error">The scanner is unavailable. Check Google Play services or use the document tools below.</string>
     <string name="scanner_result_error">The scanner did not return a valid document. Scan it again.</string>
     <string name="scanner_unexpected_error">Scanning ended unexpectedly. Try again.</string>
     <string name="pdf_tree_release_warning">The previous folder permission could not be released.</string>

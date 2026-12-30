@@ -930,6 +930,8 @@ internal class ScanViewModel(
 
     val state: StateFlow<ScreenState> = mutableState.asStateFlow()
     val scannerRequest: StateFlow<Long?> = mutableScannerRequest.asStateFlow()
+    var automaticScannerLaunch = true
+        private set
     val outputTreePickerRequest: StateFlow<OutputChangeRequest?> =
         mutableOutputTreePickerRequest.asStateFlow()
     val settings: StateFlow<AppSettings> = mutableSettings.asStateFlow()
@@ -1558,6 +1560,7 @@ internal class ScanViewModel(
         recentJob =
             viewModelScope.launch {
                 clearCheckpointAndPublish(generation) {
+                    automaticScannerLaunch = false
                     publishScannerRequest()
                 }
             }
@@ -1588,26 +1591,23 @@ internal class ScanViewModel(
     fun isScannerLaunchCurrent(requestGeneration: Long): Boolean =
         scannerLaunchGate.isPreparing(requestGeneration)
 
+    fun isAwaitingScannerResult(): Boolean = scannerLaunchGate.stage == ScannerLaunchStage.Launched
+
     fun scannerLaunched(requestGeneration: Long) {
         if (scannerLaunchGate.markLaunched(requestGeneration)) {
             persistScannerStage()
         }
     }
 
-    fun scannerLaunchFailed(requestGeneration: Long, message: UiMessage) {
+    // A failed IntentSender is reported as an activity result, without the preparation ID.
+    fun scannerLaunchFailed(requestGeneration: Long?) {
         scannerCallbackGate.submit {
-            if (cleanWhiteboardApplyJob?.isActive == true) return@submit
-            if (scannerLaunchGate.fail(requestGeneration)) {
-                persistScannerStage()
-                val generation = beginRouteMutation()
-                recentJob =
-                    viewModelScope.launch {
-                        clearCheckpointAndPublish(generation) {
-                            persistRoute(ROUTE_FAILURE)
-                            mutableState.value = ScreenState.Failure(message)
-                        }
-                    }
-            }
+            if (cleanWhiteboardApplyJob?.isActive == true || processingJob?.isActive == true) return@submit
+            if (requestGeneration == null) {
+                if (!isAwaitingScannerResult()) return@submit
+            } else if (!scannerLaunchGate.isPreparing(requestGeneration)) return@submit
+            completeScannerLaunch()
+            refreshRecentScreen(if (automaticScannerLaunch) null else UiMessage(R.string.scanner_launch_error))
         }
     }
 
@@ -1655,6 +1655,12 @@ internal class ScanViewModel(
                 is ScreenState.Failure -> true
                 else -> false
             }
+
+    fun beginDocumentPicker(): Boolean {
+        if (!canImportDocuments()) return false
+        completeScannerLaunch()
+        return true
+    }
 
     fun importDocuments(uris: List<Uri>, action: DocumentImportAction): Boolean {
         val current = mutableState.value
@@ -4225,6 +4231,7 @@ internal class ScanViewModel(
         if (current.deletionInProgress) return null
         val entryId = selected.entryId ?: return null
         if (current.scans.none { it.cacheId == selected.cacheId && it.entryId == entryId }) return null
+        if (isAwaitingScannerResult()) completeScannerLaunch()
         return recentActionGate.begin(selected.cacheId, entryId)
     }
 
@@ -4370,14 +4377,20 @@ internal class ScanViewModel(
                         pendingRecent = ScreenState.Recent(emptyList())
                     }
                     RestoredRoute.Scanner -> {
-                        if (destination.clearCheckpointBeforeLaunch) {
-                            clearCheckpointAndPublish(generation) {
+                        fun restoreScanner() {
+                            // Keep accepting a pending result until the user chooses another action.
+                            if (isAwaitingScannerResult()) {
+                                pendingRecent = ScreenState.Recent(emptyList())
+                            } else {
                                 publishScannerRequest()
                             }
+                        }
+                        if (destination.clearCheckpointBeforeLaunch) {
+                            clearCheckpointAndPublish(generation, onSuccess = ::restoreScanner)
                         } else {
                             routeMutationMutex.withLock {
                                 if (routeMutationGate.isCurrent(generation)) {
-                                    publishScannerRequest()
+                                    restoreScanner()
                                 }
                             }
                         }
@@ -4729,6 +4742,7 @@ internal class ScanViewModel(
         keepOutputChange: Boolean = false,
         keepExternalActivityState: Boolean = false,
     ): Long {
+        if (!keepExternalActivityState && isAwaitingScannerResult()) completeScannerLaunch()
         invalidateDocumentAction(
             OcrSnapshotInvalidation.RouteMutation,
             keepTextExport = keepExternalActivityState,

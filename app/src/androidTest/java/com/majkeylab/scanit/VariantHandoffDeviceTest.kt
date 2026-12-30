@@ -18,6 +18,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import androidx.test.platform.app.InstrumentationRegistry
+import com.google.android.gms.tasks.TaskCompletionSource
+import com.google.android.gms.tasks.Tasks
 import java.io.File
 import java.nio.file.Files
 import java.time.Clock
@@ -38,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -433,32 +436,112 @@ class VariantHandoffDeviceTest {
     }
 
     @Test(timeout = 15_000)
+    fun restoredScannerWithoutAResultLeavesDocumentToolsAvailable() = runBlocking {
+        withRestoreFixture { fixture ->
+            fixture.storage.activateCheckpointProvisional(fixture.cached)
+            val handle = launchedScannerHandle()
+            val viewModel = fixture.restore(handle)
+            val recent = awaitInitialScreen(viewModel) as ScreenState.Recent
+            assertEquals(listOf(fixture.cached.baseName), recent.scans.map(RecentScan::cacheId))
+            assertNull(viewModel.scannerRequest.value)
+            assertTrue(viewModel.canImportDocuments())
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                assertTrue(viewModel.isAwaitingScannerResult())
+                viewModel.openRecentScan(fixture.cached.baseName)
+                assertFalse(viewModel.isAwaitingScannerResult())
+                viewModel.scannerLaunchFailed(null)
+            }
+            val result = withTimeout(5_000) { viewModel.state.filterIsInstance<ScreenState.Result>().first() }
+            assertEquals(fixture.cached.entryId, result.scan.cached.entryId)
+            assertEquals(fixture.cached.baseName, fixture.settings.activeResultCacheId())
+        }
+    }
+
+    @Test(timeout = 15_000)
+    fun choosingFilesRetiresTheRestoredScannerBeforePickerReturns() = runBlocking {
+        withRestoreFixture { fixture ->
+            fixture.storage.activateCheckpointProvisional(fixture.cached)
+            val handle = launchedScannerHandle()
+            val viewModel = fixture.restore(handle)
+            val recent = awaitInitialScreen(viewModel) as ScreenState.Recent
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                assertTrue(viewModel.isAwaitingScannerResult())
+                assertTrue(viewModel.beginDocumentPicker())
+                assertFalse(viewModel.isAwaitingScannerResult())
+                assertEquals(ScannerLaunchStage.Idle.name, handle.get<String>("scanner_launch_stage"))
+                viewModel.scannerLaunchFailed(null)
+                assertEquals(recent, viewModel.state.value)
+            }
+        }
+    }
+
+    @Test(timeout = 15_000)
+    fun lateScannerFailureCannotCancelARecentShare() = runBlocking {
+        withRestoreFixture { fixture ->
+            fixture.storage.activateCheckpointProvisional(fixture.cached)
+            val viewModel = fixture.restore(launchedScannerHandle())
+            val recent = awaitInitialScreen(viewModel) as ScreenState.Recent
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                assertTrue(viewModel.isAwaitingScannerResult())
+                val share = checkNotNull(viewModel.beginRecentShare(recent.scans.single()))
+                viewModel.scannerLaunchFailed(null)
+                assertTrue(viewModel.claimRecentShare(share))
+            }
+        }
+    }
+
+    @Test(timeout = 15_000)
+    fun restoredScannerCallbackTakesPriorityOverRecentScans() = runBlocking {
+        withRestoreFixture { fixture ->
+            fixture.storage.activateCheckpointProvisional(fixture.cached)
+            val handle = launchedScannerHandle()
+            val error = UiMessage(R.string.scanner_result_error)
+            val viewModel = fixture.restore(handle) { it.scannerResultFailed(error) }
+            assertEquals(ScreenState.Failure(error), awaitInitialScreen(viewModel))
+            assertNull(viewModel.scannerRequest.value)
+        }
+    }
+
+    @Test(timeout = 5_000)
+    fun scannerWaitCanTimeOutAndIgnoreLateCompletion() = runBlocking {
+        val pending = TaskCompletionSource<String>()
+        assertNull(withTimeoutOrNull(100) { pending.task.awaitScannerResult() })
+        pending.setResult("late")
+        assertNull(Tasks.forCanceled<String>().awaitScannerResult())
+        assertNull(Tasks.forException<String>(IllegalStateException()).awaitScannerResult())
+        assertEquals("ready", Tasks.forResult("ready").awaitScannerResult())
+    }
+
+    @Test(timeout = 15_000)
     fun immediateScannerLaunchFailureDoesNotStrandCallbackBootstrap() = runBlocking {
         withRestoreFixture { fixture ->
             fixture.storage.activateCheckpointProvisional(fixture.cached)
-            val launchFailure = UiMessage(R.string.scanner_launch_error)
             val failedRequest = CompletableDeferred<Long>()
             val viewModel = fixture.restore(SavedStateHandle()) { restored ->
                 restored.viewModelScope.launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
                     val request = checkNotNull(restored.scannerRequest.first { it != null })
                     assertTrue(restored.claimScannerRequest(request))
-                    restored.scannerLaunchFailed(request, launchFailure)
+                    assertTrue(restored.automaticScannerLaunch)
+                    restored.scannerLaunchFailed(request)
                     failedRequest.complete(request)
                 }
             }
-            val failure = withTimeout(5_000) { viewModel.state.filterIsInstance<ScreenState.Failure>().first() }
-            assertEquals(launchFailure, failure.message)
+            val recent = withTimeout(5_000) { viewModel.state.filterIsInstance<ScreenState.Recent>().first() }
+            assertNull(recent.message)
+            assertTrue(viewModel.canImportDocuments())
             val staleRequest = withTimeout(5_000) { failedRequest.await() }
             InstrumentationRegistry.getInstrumentation().runOnMainSync { viewModel.beginScannerLaunch() }
             val request = checkNotNull(withTimeout(5_000) { viewModel.scannerRequest.first { it != null } })
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                viewModel.scannerLaunchFailed(staleRequest, launchFailure)
+                assertFalse(viewModel.automaticScannerLaunch)
+                viewModel.scannerLaunchFailed(staleRequest)
                 assertEquals(request, viewModel.scannerRequest.value)
                 assertTrue(viewModel.claimScannerRequest(request))
-                viewModel.scannerLaunched(request)
-                viewModel.scannerCancelled()
+                viewModel.scannerLaunchFailed(request)
             }
-            withTimeout(5_000) { viewModel.state.filterIsInstance<ScreenState.Recent>().first() }
+            val retry = withTimeout(5_000) { viewModel.state.filterIsInstance<ScreenState.Recent>().first() }
+            assertEquals(UiMessage(R.string.scanner_launch_error), retry.message)
+            assertTrue(viewModel.canImportDocuments())
             assertTrue(fixture.cached.pdf.isFile)
         }
     }
@@ -489,6 +572,11 @@ class VariantHandoffDeviceTest {
             assertEquals(listOf(fixture.cached.baseName), afterCancellation.scans.map(RecentScan::cacheId))
         }
     }
+
+    private fun launchedScannerHandle() = SavedStateHandle(mapOf(
+        "screen_route" to "scanner",
+        "scanner_launch_stage" to ScannerLaunchStage.Launched.name,
+    ))
 
     private fun resultRestoreHandle(cacheId: String) = SavedStateHandle(mapOf(
         "screen_route" to "result",

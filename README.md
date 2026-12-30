@@ -352,7 +352,7 @@ source, release artifacts, and real-device workflows.
 
 ## Features
 
-- Opens Google ML Kit Document Scanner directly; no redundant landing-page tap.
+- Opens Google ML Kit Document Scanner directly when it is ready. Otherwise, ScanGlint opens Recent scans. Choose **New scan** to try the camera, **Open PDF** to edit a document or **Convert** to work with images.
 - Automatic capture, edge detection, crop, rotation, filters, shadow removal, and cleanup through the ML Kit scanner flow.
 - Single-page and multi-page PDF/JPEG output.
 - Gallery import directly inside the scanner, with Google's crop/review editor.

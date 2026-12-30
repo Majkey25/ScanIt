@@ -185,7 +185,7 @@
     <string name="text_recognition_script_hint">Automatisch verwendet Chinesisch bei chinesischer App-Sprache, sonst Lateinisch. Tschechisch, Englisch, Deutsch und Spanisch verwenden das lateinische Modell.</string>
     <string name="read_aloud_language">Sprache für alle Seiten</string>
     <string name="default_email_subject">Gescanntes Dokument</string>
-    <string name="scanner_launch_error">Der Scanner konnte nicht geöffnet werden. Erneut versuchen.</string>
+    <string name="scanner_launch_error">Der Scanner ist nicht verfügbar. Prüfe die Google Play-Dienste oder nutze die Dokumentwerkzeuge unten.</string>
     <string name="scanner_result_error">Der Scanner hat kein gültiges Dokument zurückgegeben. Erneut scannen.</string>
     <string name="scanner_unexpected_error">Der Scan wurde unerwartet beendet. Erneut versuchen.</string>
     <string name="pdf_tree_release_warning">Die Berechtigung für den vorherigen Ordner konnte nicht aufgehoben werden.</string>

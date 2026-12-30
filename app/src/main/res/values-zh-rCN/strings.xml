@@ -184,7 +184,7 @@
     <string name="text_recognition_script_hint">自动模式在应用语言为中文时使用中文模型，否则使用拉丁文字模型。捷克语、英语、德语和西班牙语使用拉丁文字模型。</string>
     <string name="read_aloud_language">所有页面的朗读语言</string>
     <string name="default_email_subject">扫描文档</string>
-    <string name="scanner_launch_error">无法打开扫描器。请重试。</string>
+    <string name="scanner_launch_error">扫描器暂不可用。请检查 Google Play 服务，或使用下方的文档工具。</string>
     <string name="scanner_result_error">扫描器未返回有效文档。请重新扫描。</string>
     <string name="scanner_unexpected_error">扫描意外结束。请重试。</string>
     <string name="pdf_tree_release_warning">无法释放之前文件夹的权限。</string>

@@ -1,5 +1,10 @@
 # Changelog
 
+## [3.6.1] - 2026-12-30
+
+* ScanGlint opens Recent scans and document tools if the camera scanner is unavailable or slow to start. Tap New scan to try again.
+* If Android restores the app without a scanner result, you can open a document or start another scan.
+
 ## [3.6.0] - 2026-12-30
 
 * Save the PDF and page images separately from File details. Location now tells you when the file has not been saved yet.
